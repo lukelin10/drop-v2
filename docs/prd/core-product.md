@@ -41,7 +41,7 @@ An **analysis** is the coach's write-up of patterns across 3 or more drops and t
 - **Quantitative:** 7-day return moves from unknown (no baseline; the first 4 weeks after the production release set it) to 40% for the group whose first drop falls in week 8 after release.
   The 40% target is an assumption taken from `tasks/prd-core-flow.md` and is revisited once the baseline exists.
   7-day return is, of the people who sent a message in their first drop's conversation on or before the 7th date after that drop's date, the share with another drop dated 1 to 7 dates after it.
-  It is measured from stored drop dates and message creation times, per person, grouped by the week of the first drop.
+  It is measured from stored drop, message and analysis dates, per person, grouped by the week of the first drop.
   FR-4 cannot move this number, because an analysis needs 3 drops; its effect is read separately as, of the people with a saved first analysis, the share with a drop dated 1 to 7 dates after the date it was saved.
 
 ## Functional requirements
@@ -62,8 +62,8 @@ As a signed-in person, I want to see one question each day and answer it so that
 **Acceptance criteria:**
 
 - **FR-1.a** A signed-in person with no drops, or whose current date is after the date of their latest drop, sees today's question, today's date, and a place to write.
-- **FR-1.b** "Today" is the calendar date in the time zone the person's device reports now; it follows them when they travel. The product, not the device, works out the date from that zone. Two people with the same date see the same question. Each drop keeps the date it was accepted for; that date is the one shown everywhere and used for 7-day return.
-- **FR-1.c** Questions are the active questions exported from the current product, shown in the order of that export, one per date. The first question falls on the production release date and each later date shows the next, whether or not anyone visits. When the list is used up it starts again from the first.
+- **FR-1.b** "Today" is the calendar date in the time zone the person's device reports now; it follows them when they travel. The product, not the device, works out the date from that zone. Two people with the same date see the same question. Each drop keeps the date it was accepted for; that date is the one shown everywhere and used for 7-day return. A message and an analysis each keep a date the same way: the calendar date, in the zone the device reported, of the request that created it.
+- **FR-1.c** Questions are the active questions exported from the current product, shown in the order of that export, one per date. The first question falls on the production release date and each later date shows the next, whether or not anyone visits. When the list is used up it starts again from the first. A date before the release date counts backwards through the list the same way.
 - **FR-1.d** A drop that is empty or only whitespace cannot be submitted, and the question stays on screen.
 - **FR-1.e** A drop longer than 5,000 characters cannot be submitted, and the person is told the limit.
 - **FR-1.f** After submitting, the person is taken into the conversation for that drop.
@@ -77,7 +77,7 @@ As a signed-in person, I want to see one question each day and answer it so that
 
 - The rebuild keeps today's screens: Today, Feed, Insights, Profile, reached from the bottom navigation.
 - A missed day stays missed, including for a person who travels back across a date line.
-- The done state is today's "completed for today" screen. Its "Continue Chat" button opens today's conversation directly; the separate latest-chat redirect is removed.
+- The done state is today's "completed for today" screen. Its "Continue Chat" button opens the latest drop's conversation directly; the separate latest-chat redirect is removed.
 
 ### FR-2: Conversation with the coach · Core
 
@@ -96,7 +96,7 @@ As a person who has just written a drop, I want the coach to respond and talk it
 - **FR-2.i** A message that is empty, only whitespace, or longer than 2,000 characters cannot be sent.
 - **FR-2.j** If a coach reply fails, including the opening reply, the person sees an error and a way to retry.
 - **FR-2.k** The person's message is saved exactly once across any number of retries. A retry asks for a reply to that saved message. Each message, and the drop, has at most one saved coach reply, including when a retry overlaps an attempt still in progress.
-- **FR-2.l** No coach message is saved for a failed attempt. A reply is saved whole or not at all. A reply in progress finishes if the person leaves; until it is saved, a return or a second device shows a waiting indicator and no place to write. A reply not saved within 2 minutes counts as failed.
+- **FR-2.l** No coach message is saved for a failed attempt. A reply is saved whole or not at all. A reply in progress finishes if the person leaves; until it is saved, a return or a second device shows a waiting indicator and no place to write. A reply not saved within 2 minutes counts as failed, and an attempt that completes after that is discarded.
 - **FR-2.m** While a message or the drop has no saved coach reply, no new message is accepted in that conversation, from any tab or device.
 - **FR-2.n** A conversation with exchanges left can be continued on any later day.
 - **FR-2.o** A person can send only their own messages; nothing they send can be saved as a coach message.
@@ -115,7 +115,7 @@ As a returning person, I want to see my past drops so that I can reread what I w
 - **FR-3.a** The feed lists all of the person's drops, newest first, each with its date, question and drop text.
 - **FR-3.b** Opening a drop from the feed shows its conversation (FR-2.a), which can be continued if exchanges are left (FR-2.n).
 - **FR-3.c** With no drops, the feed shows an empty-state message and a way to today's question.
-- **FR-3.d** A link to a conversation or analysis that does not exist, or belongs to someone else, shows a not-found state with a way to the Feed.
+- **FR-3.d** A link to a conversation or analysis that does not exist, or belongs to someone else, shows a not-found state with a way to the Feed (for a conversation) or to the analysis list (for an analysis).
 
 ### FR-4: Analysis · Core
 
@@ -125,11 +125,11 @@ As a person with several drops, I want the coach to analyze them together so tha
 
 - **FR-4.a** A drop is unanalyzed until it has been included in an analysis. Each drop is included in at most one analysis.
 - **FR-4.b** With fewer than 3 unanalyzed drops, the person sees how many they have out of 3 and cannot request an analysis.
-- **FR-4.c** With 3 or more, the person can request an analysis. It covers every unanalyzed drop, each with its question and its conversation as it stands when the request starts. Messages added later are not analyzed.
+- **FR-4.c** With 3 or more, the person can request an analysis. (depends on Q10) It covers the 10 most recent unanalyzed drops, each with its question and its conversation as it stands when the request starts. Messages added later are not analyzed. Unanalyzed drops beyond those 10 stay unanalyzed for the next request.
 - **FR-4.d** From the request until the analysis is saved or fails, a generating indicator shows and a second request cannot be made. When saved, the full analysis is shown without further action.
 - **FR-4.e** An analysis is saved only with a non-empty summary, a non-empty body and 3 to 5 key points; otherwise FR-4.f applies.
-- **FR-4.f** If generation fails, the person sees an error and can retry, nothing is saved, and their unanalyzed count is unchanged. An analysis not saved within 5 minutes counts as failed; a person returning after a failure sees the request from FR-4.c.
-- **FR-4.g** After an analysis is saved, the unanalyzed count is the number of drops created since the request started.
+- **FR-4.f** If generation fails, the person sees an error and can retry, nothing is saved, and their unanalyzed count is unchanged. An analysis not saved within 5 minutes counts as failed, and an attempt that completes after that is discarded; a person returning after a failure sees the request from FR-4.c.
+- **FR-4.g** After an analysis is saved, the unanalyzed count is the number of drops it did not cover: those beyond the 10 and those created since the request started.
 - **FR-4.h** Two requests at the same time by one person produce one analysis.
 - **FR-4.i** An analysis in progress finishes if the person leaves. On return, or on another device, they see it in progress or in the list.
 - **FR-4.j** The person can list their analyses, newest first, each with the date it was saved and its summary, and open any one to read it in full. An open analysis offers a way back to the list.
@@ -150,7 +150,8 @@ As a person new to or returning to Drop, I want to sign in quickly so that I can
 - **FR-5.b** A person can sign in with their Google account (proven by a manual check on the production site, not an automated test).
 - **FR-5.c** The first sign-in creates the account. There is no separate sign-up step.
 - **FR-5.d** A person who cancels or fails the Google step is not signed in and is returned to sign-in with a message that it did not complete.
-- **FR-5.e** A person stays signed in across visits on the same device until they sign out.
+- **FR-5.e** After signing in, the person lands on Today.
+- **FR-5.f** A person stays signed in across visits on the same device until they sign out.
 
 **Clarifying details:**
 
@@ -194,6 +195,7 @@ As a signed-in person, I want to see which account I am using and sign out so th
 - The product counts exchanges and tells the coach when to close; today the coach counts for itself.
 - The exchange count rises when the coach's reply is saved; today it rises on send.
 - A failed reply saves nothing and can be retried; today a stand-in message is saved as the coach.
+- The analysis list shows each summary without the body preview shown today.
 - A finished analysis opens; today a notice appears and the person stays on the list.
 - An analysis missing its summary or key points is not saved; today placeholders are saved.
 - A drop is analyzed once it is in an analysis; today it is "created after the last analysis", which can skip a drop written during generation.
@@ -226,7 +228,7 @@ As a signed-in person, I want to see which account I am using and sign out so th
 
 ## Open questions
 
-None open. Decisions:
+Q1 to Q9 are decided; Q10 is open.
 
 - **Q1** Is the same verified email one account across sign-in methods?
   **Decided (2026-12-12, Luke):** yes, one account. It applies when a second method is added (see Later).
@@ -247,19 +249,28 @@ None open. Decisions:
 - **Q9** Replies shown as they are written, or whole after a typing indicator?
   **Decided (2026-12-12, Luke):** as they are written.
 
+- **Q10** How many drops can one analysis cover? Today there is no limit, so a person who writes for months without asking could build up more than one request to the coach can hold, and every attempt would then fail. · **proposed:** the 10 most recent unanalyzed drops; older ones stay unanalyzed and the person can ask again straight away, because it keeps each analysis focused and always able to finish · **answers:** Luke · **blocks design:** yes
+
 ## Review
 
-Round 2 of 3 · Standard · NEEDS EDITS · independent passes (7 lenses, 3 reviewers). 0 BLOCKING, 12 MAJOR, folded into the text above; round 3 checks the result.
+Round 3 of 3 · Standard · NEEDS EDITS · independent passes (7 lenses, 3 reviewers). 0 BLOCKING, 2 MAJOR.
+Both are addressed after the round and have not been re-reviewed, so approval needs the approver's explicit override of this verdict:
 
-Findings not taken, one line each (both rounds):
+- `section`: FR-1.b, Company success, FR-4.j · `evidence`: "It is measured from stored drop dates and message creation times" · `severity`: MAJOR · `lens`: Plannability · `fix`: folded in; messages and analyses now keep a date the same way drops do.
+- `section`: FR-4.c · `evidence`: "It covers every unanalyzed drop" · `severity`: MAJOR · `lens`: Completeness · `fix`: became Q10, with FR-4.c and FR-4.g written for its proposed default.
+
+Rounds 1 and 2 found 6 BLOCKING and 32 MAJOR in total, all folded in. The round 3 MINOR findings are folded in.
+
+Findings not taken, one line each (all rounds):
 
 - Complexity: remove the Profile screen and put sign-out in a menu. Kept; Profile is an existing screen and the home for Later items.
 - Complexity: show the conversation on Today instead of a done state. Kept the existing done screen.
 - Complexity: generate the analysis automatically on opening Insights. Kept manual, per `tasks/prd-analysis-feature.md`.
-- Complexity: allow answering a skipped date after travel by dropping "before" from FR-1.j. Kept; "a missed day stays missed" is the rule, and FR-1.g now defines the screen.
+- Complexity: allow answering a skipped date after travel by dropping "before" from FR-1.j. Kept; "a missed day stays missed" is the rule, and FR-1.g defines the screen.
 - Complexity: let an analysis be re-requested rather than finish after the person leaves. Kept FR-4.i; a lost analysis costs the person a wait.
+- Complexity: weaken C-6 to "no rule depends on a browser". Kept; the stronger form is what a test can prove.
 - Product mapping: fold FR-6 into FR-5. Kept separate; sign-out is the privacy state a Supporting flow owes.
 - Product mapping: announce an available analysis inside the 3rd conversation. Moved to Later as new scope.
 - Brevity: drop "how it is measured" from Company success. Kept; the plan must instrument exactly that data.
-- Brevity: delete FR-4.g as implied by FR-4.a and FR-4.c. Kept; it is the criterion that gates a drop written during generation.
+- Brevity: delete FR-4.g and FR-1.h as implied by other criteria. Kept; each is the line a test gates.
 - Completeness: allow a 60-minute grace after midnight. Replaced by the simpler FR-1.k.
