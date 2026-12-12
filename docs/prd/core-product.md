@@ -1,6 +1,6 @@
 # Drop core product: PRD
 
-> **Status:** Draft · **Size:** Full · **Owner:** Luke · **Approver:** Luke · **Last updated:** 2026-12-12
+> **Status:** Approved (version ed29ce0) · **Size:** Full · **Owner:** Luke · **Approver:** Luke · **Last updated:** 2026-12-12
 
 This PRD states what the rebuilt Drop must do.
 It starts from the product as it behaves today (sources: `tasks/prd-core-flow.md`, `tasks/prd-analysis-feature.md`, and the running code) and lists every change from it under "Changes from today".
@@ -125,7 +125,7 @@ As a person with several drops, I want the coach to analyze them together so tha
 
 - **FR-4.a** A drop is unanalyzed until it has been included in an analysis. Each drop is included in at most one analysis.
 - **FR-4.b** With fewer than 3 unanalyzed drops, the person sees how many they have out of 3 and cannot request an analysis.
-- **FR-4.c** With 3 or more, the person can request an analysis. (depends on Q10) It covers the 10 most recent unanalyzed drops, each with its question and its conversation as it stands when the request starts. Messages added later are not analyzed. Unanalyzed drops beyond those 10 stay unanalyzed for the next request.
+- **FR-4.c** With 3 or more, the person can request an analysis. It covers the 10 most recent unanalyzed drops, each with its question and its conversation as it stands when the request starts. Messages added later are not analyzed. Unanalyzed drops beyond those 10 stay unanalyzed for the next request.
 - **FR-4.d** From the request until the analysis is saved or fails, a generating indicator shows and a second request cannot be made. When saved, the full analysis is shown without further action.
 - **FR-4.e** An analysis is saved only with a non-empty summary, a non-empty body and 3 to 5 key points; otherwise FR-4.f applies.
 - **FR-4.f** If generation fails, the person sees an error and can retry, nothing is saved, and their unanalyzed count is unchanged. An analysis not saved within 5 minutes counts as failed, and an attempt that completes after that is discarded; a person returning after a failure sees the request from FR-4.c.
@@ -228,7 +228,7 @@ As a signed-in person, I want to see which account I am using and sign out so th
 
 ## Open questions
 
-Q1 to Q9 are decided; Q10 is open.
+All decided.
 
 - **Q1** Is the same verified email one account across sign-in methods?
   **Decided (2026-12-12, Luke):** yes, one account. It applies when a second method is added (see Later).
@@ -249,12 +249,15 @@ Q1 to Q9 are decided; Q10 is open.
 - **Q9** Replies shown as they are written, or whole after a typing indicator?
   **Decided (2026-12-12, Luke):** as they are written.
 
-- **Q10** How many drops can one analysis cover? Today there is no limit, so a person who writes for months without asking could build up more than one request to the coach can hold, and every attempt would then fail. · **proposed:** the 10 most recent unanalyzed drops; older ones stay unanalyzed and the person can ask again straight away, because it keeps each analysis focused and always able to finish · **answers:** Luke · **blocks design:** yes
+- **Q10** How many drops can one analysis cover? Today there is no limit, so a long backlog could exceed what one request to the coach can hold.
+  **Decided (2026-12-12, Luke):** the 10 most recent unanalyzed drops; older ones stay unanalyzed for the next request.
 
 ## Review
 
 Round 3 of 3 · Standard · NEEDS EDITS · independent passes (7 lenses, 3 reviewers). 0 BLOCKING, 2 MAJOR.
-Both are addressed after the round and have not been re-reviewed, so approval needs the approver's explicit override of this verdict:
+Both are addressed after the round and have not been re-reviewed, so approval needed the approver's explicit override of this verdict.
+**Override (2026-12-12, Luke):** approved at NEEDS EDITS with both findings addressed as below.
+
 
 - `section`: FR-1.b, Company success, FR-4.j · `evidence`: "It is measured from stored drop dates and message creation times" · `severity`: MAJOR · `lens`: Plannability · `fix`: folded in; messages and analyses now keep a date the same way drops do.
 - `section`: FR-4.c · `evidence`: "It covers every unanalyzed drop" · `severity`: MAJOR · `lens`: Completeness · `fix`: became Q10, with FR-4.c and FR-4.g written for its proposed default.
