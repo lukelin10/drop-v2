@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Drop - core product prototype (round 1)</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&display=swap" rel="stylesheet">
+<style>
+/* ---------- Tokens: copied from client/src/index.css ---------- */
+:root {
+  --soft-terracotta: 23 53% 57%;
+  --deep-olive: 82 40% 30%;
+  --warm-cream: 40 33% 93%;
+  --rich-chestnut: 14 14% 20%;
+  --charcoal-black: 0 0% 18%;
+  --app-background: 0 0% 97%;
+  --background: var(--warm-cream);
+  --foreground: var(--charcoal-black);
+  --muted: 40 15% 85%;
+  --muted-foreground: 14 14% 30%;
+  --card: 0 0% 100%;
+  --card-foreground: var(--charcoal-black);
+  --border: 23 30% 85%;
+  --input: 0 0% 100%;
+  --primary: var(--soft-terracotta);
+  --primary-foreground: 0 0% 100%;
+  --secondary: var(--deep-olive);
+  --accent: var(--soft-terracotta);
+  --light-terracotta: 23 53% 95%;
+  --medium-terracotta: 23 53% 90%;
+  --deep-terracotta: 23 53% 40%;
+  --destructive: 0 70% 50%;
+  --ring: var(--soft-terracotta);
+  --radius: 1rem;
+  --user-bubble: var(--soft-terracotta);
+  --user-bubble-foreground: 0 0% 100%;
+  --bot-bubble: 0 0% 95%;
+  --bot-bubble-foreground: var(--charcoal-black);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* ---------- Base: Tailwind preflight subset + the app's base layer ---------- */
+*, ::before, ::after { box-sizing: border-box; border: 0 solid hsl(var(--border)); }
+html { line-height: 1.5; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; line-height: inherit;
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  background: hsl(var(--background)); color: hsl(var(--foreground));
+  font-size: 0.9rem;
+}
+h1, h2, h3, h4 { margin: 0; font-size: inherit; font-weight: inherit; font-family: 'Fraunces', serif; }
+p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button { font-family: inherit; font-size: 100%; font-weight: inherit; line-height: inherit; color: inherit; margin: 0; padding: 0; background: transparent; cursor: pointer; }
+button:disabled { cursor: default; }
+textarea {
+  font-family: inherit; font-size: 100%; line-height: inherit; margin: 0; display: block;
+  background: hsl(var(--input)); color: hsl(var(--foreground)); border-radius: var(--radius);
+}
+textarea::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-thumb { background-color: hsl(var(--soft-terracotta)); border-radius: 4px; }
+::-webkit-scrollbar-track { background-color: transparent; }
+
+/* ---------- Icons: Remix Icon 4.2.0 glyphs inlined as SVG, sized 1em like the icon font ---------- */
+.ri { display: inline-block; width: 1em; height: 1em; fill: currentColor; flex-shrink: 0; vertical-align: -0.15em; }
+.spin { animation: spin 1s linear infinite; }
+.pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: .5; } }
+@keyframes bounce {
+  0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8, 0, 1, 1); }
+  50% { transform: none; animation-timing-function: cubic-bezier(0, 0, 0.2, 1); }
+}
+
+/* ---------- Button primitive (components/ui/button.tsx) ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; white-space: nowrap;
+  border-radius: calc(var(--radius) - 2px); font-size: 0.875rem; line-height: 1.25rem; font-weight: 500;
+  height: 2.5rem; padding: 0.5rem 1rem;
+  transition: color .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1), border-color .15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring)); }
+.btn:disabled { pointer-events: none; opacity: 0.5; }
+.btn-default { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.btn-default:hover { background: hsl(var(--primary) / 0.9); }
+.btn-outline { border: 1px solid hsl(var(--input)); background: hsl(var(--background)); }
+.btn-outline:hover { background: hsl(var(--accent)); color: #fff; }
+.btn-ghost:hover { background: hsl(var(--accent)); color: #fff; }
+.btn-sm { height: 2.25rem; padding: 0 0.75rem; }
+.btn-lg { height: 2.75rem; padding: 0 2rem; }
+.btn-terracotta { background: hsl(var(--soft-terracotta)); color: #fff; }
+.btn-terracotta:hover { background: hsl(var(--deep-terracotta)); }
+
+.card { background: hsl(var(--card)); color: hsl(var(--card-foreground)); border-radius: 1rem; box-shadow: var(--shadow-sm); overflow: hidden; border: 1px solid hsl(var(--border)); }
+
+/* ---------- Sign in (pages/Login.tsx, rendered outside Layout) ---------- */
+.login { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; padding: 1rem; background: linear-gradient(to bottom, hsl(var(--background)), hsl(var(--background) / 0.9)); }
+.login-card { width: 100%; max-width: 28rem; border-radius: var(--radius); border: 1px solid hsl(var(--border)); background: hsl(var(--card)); padding: 1.5rem; box-shadow: var(--shadow-lg); }
+.login-card > * + * { margin-top: 2rem; }
+.login-top { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.login-top > * + * { margin-top: 0.5rem; }
+.login-top h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; }
+.login-top p { text-align: center; color: hsl(var(--muted-foreground)); }
+.login-actions > * + * { margin-top: 1rem; }
+.login-actions .lead { text-align: center; font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--muted-foreground)); }
+.login-actions .foot { text-align: center; font-size: 0.75rem; line-height: 1rem; color: hsl(var(--muted-foreground)); }
+.w-full { width: 100%; }
+
+/* ---------- Layout (components/Layout.tsx): max-w-lg column, centered, at every width ---------- */
+.layout { max-width: 32rem; margin: 0 auto; background: hsl(var(--background)); min-height: 100vh; position: relative; overflow: hidden; }
+.layout > main { padding-bottom: 6rem; display: flex; flex-direction: column; min-height: 100vh; }
+.page { display: flex; flex-direction: column; min-height: calc(100vh - 120px); }
+
+/* Header (components/Header.tsx) */
+.app-header { position: sticky; top: 0; z-index: 20; background: hsl(var(--background) / 0.8); backdrop-filter: blur(4px); border-bottom: 1px solid hsl(var(--border)); padding-top: 1rem; }
+.app-header-in { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; }
+.app-header-brand { display: flex; align-items: center; gap: 0.5rem; }
+.app-header-brand svg { width: 1.5rem; height: 1.5rem; }
+.app-header-brand h1 { font-size: 1.125rem; line-height: 1.75rem; font-weight: 500; }
+
+/* Bottom navigation (components/BottomNavigation.tsx) */
+.bnav { position: fixed; bottom: 0; left: 0; right: 0; background: hsl(var(--background)); border-top: 1px solid hsl(var(--border)); z-index: 20; }
+.bnav-in { max-width: 32rem; margin: 0 auto; display: flex; justify-content: space-around; align-items: center; padding: 0.75rem 0; }
+.nav-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.75rem; line-height: 1rem; cursor: pointer; transition: all .2s ease-in-out; padding: 0.5rem 1rem; border-radius: var(--radius); color: hsl(var(--muted-foreground)); }
+.nav-icon:hover { background: hsl(var(--muted) / 0.5); }
+.nav-icon.active { background: hsl(var(--primary) / 0.1); }
+.nav-icon .nav-glyph { height: 1.75rem; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; transition: transform .2s; }
+.nav-icon:active .nav-glyph { transform: scale(0.9); }
+.nav-icon.active .nav-glyph { color: hsl(var(--primary)); }
+.nav-icon .nav-label { margin-top: 0.25rem; }
+.nav-icon.active .nav-label { color: hsl(var(--foreground)); }
+
+/* Loading overlay (components/LoadingScreen.tsx) */
+.loading { position: fixed; inset: 0; background: hsl(var(--background) / 0.8); backdrop-filter: blur(4px); z-index: 50; display: flex; align-items: center; justify-content: center; }
+.loading[hidden] { display: none; }
+.loading-in { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.loading-in .ri { font-size: 2.25rem; color: hsl(var(--primary)); }
+.loading-in .txt { font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--muted-foreground)); }
+
+/* Toast (components/ui/toast.tsx, default variant) */
+.toast-vp { position: fixed; top: 0; z-index: 100; display: flex; max-height: 100vh; width: 100%; flex-direction: column-reverse; padding: 1rem; pointer-events: none; }
+.toast { pointer-events: auto; position: relative; display: flex; width: 100%; align-items: center; justify-content: space-between; overflow: hidden; border-radius: calc(var(--radius) - 2px); border: 1px solid hsl(var(--border)); padding: 1.5rem 2rem 1.5rem 1.5rem; box-shadow: var(--shadow-lg); background: hsl(var(--background)); color: hsl(var(--foreground)); animation: toastIn .15s ease-out; }
+.toast .t-body { display: grid; gap: 0.25rem; }
+.toast .t-title { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+.toast .t-desc { font-size: 0.875rem; line-height: 1.25rem; opacity: 0.9; }
+.toast .t-close { position: absolute; right: 0.5rem; top: 0.5rem; border-radius: calc(var(--radius) - 2px); padding: 0.25rem; color: hsl(var(--foreground) / 0.5); opacity: 0; transition: opacity .15s; }
+.toast:hover .t-close, .toast .t-close:focus { opacity: 1; }
+.toast .t-close svg { width: 1rem; height: 1rem; display: block; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+
+/* ---------- Today (pages/DailyDrop.tsx) ---------- */
+.date-pill { display: inline-flex; align-items: center; padding: 0.375rem 1rem; background: hsl(var(--deep-olive)); color: #fff; border-radius: 9999px; font-size: 0.875rem; line-height: 1.25rem; box-shadow: var(--shadow-sm); }
+.date-pill .ri { margin-right: 0.375rem; }
+.today-date { padding: 1rem 1rem 0; display: flex; justify-content: center; }
+.today-q { padding: 1.5rem 1rem 0; margin-bottom: 2rem; }
+.q-card { background: linear-gradient(to bottom right, hsl(var(--medium-terracotta)), hsl(var(--light-terracotta))); border-radius: 1rem; box-shadow: var(--shadow-sm); border: 1px solid hsl(var(--soft-terracotta) / 20%); }
+.q-card-in { padding: 2rem; }
+.q-text { color: hsl(var(--rich-chestnut)); font-size: 1.5rem; font-family: 'Fraunces', serif; font-weight: 400; line-height: 1.625; letter-spacing: -0.025em; }
+.today-form { padding: 0 1rem; margin-bottom: 1.5rem; flex-grow: 1; }
+.today-form form > * + * { margin-top: 1.25rem; }
+.field { position: relative; }
+.float-label { position: absolute; top: -0.75rem; left: 1rem; background: hsl(var(--background)); padding: 0 0.5rem; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: hsl(var(--soft-terracotta)); }
+.drop-input { display: flex; width: 100%; min-height: 200px; resize: none; padding: 1.5rem 1.25rem 1.25rem; border: 1px solid hsl(var(--border)); border-radius: 1rem; box-shadow: var(--shadow-sm); background: #fff; font-size: 1rem; line-height: 1.5rem; }
+.drop-input:focus-visible { outline: none; border-color: hsl(var(--primary)); box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 3px hsl(var(--primary)); }
+.center-row { display: flex; justify-content: center; }
+.btn-submit { padding: 0.75rem 2rem; border-radius: 9999px; box-shadow: var(--shadow-md); }
+.btn-submit span { display: flex; align-items: center; }
+.btn-submit .ri { margin-right: 0.5rem; }
+
+/* Done state (components/DailyDropSuccess.tsx) */
+.done { align-items: center; justify-content: center; padding: 0 1rem; }
+.done .date-wrap { margin-bottom: 2rem; }
+.done .q-wrap { max-width: 28rem; width: 100%; margin-bottom: 2rem; }
+.done .q-card-in { text-align: center; }
+.done-check { width: 4rem; height: 4rem; background: hsl(var(--rich-chestnut)); border-radius: 9999px; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; color: #fff; font-size: 1.5rem; }
+.done h2 { color: hsl(var(--rich-chestnut)); font-size: 1.5rem; font-weight: 400; line-height: 1.625; letter-spacing: -0.025em; margin-bottom: 1rem; }
+.done .sub { color: hsl(var(--rich-chestnut)); font-size: 1rem; line-height: 1.625; opacity: 0.8; }
+.done-actions { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 28rem; }
+.done-actions .btn { flex: 1 1 0%; padding: 0.75rem 1.5rem; border-radius: 9999px; box-shadow: var(--shadow-md); }
+.done-actions .btn .ri { margin-right: 0.5rem; }
+.btn-continue { border: 1px solid hsl(var(--soft-terracotta)); background: hsl(var(--background)); color: hsl(var(--rich-chestnut)); }
+.btn-continue:hover { background: hsl(var(--soft-terracotta)); color: #fff; }
+
+/* ---------- Conversation (pages/Chat.tsx) ---------- */
+.chat { display: flex; flex-direction: column; height: 100vh; background: hsl(var(--warm-cream)); }
+.chat-top { padding: 1rem 1.5rem; background: hsl(var(--warm-cream)); }
+.chat-top-in { max-width: 28rem; margin: 0 auto; width: 100%; display: flex; align-items: center; justify-content: space-between; }
+.chat-top-left, .chat-brand { display: flex; align-items: center; }
+.chat-back { display: flex; align-items: center; color: hsl(var(--foreground)); transition: color .15s; margin-right: 1rem; font-size: 1.5rem; }
+.chat-back:hover { color: hsl(var(--primary)); }
+.chat-brand svg { width: 2rem; height: 2rem; margin-right: 0.75rem; }
+.chat-brand h2 { font-size: 1.125rem; line-height: 1.75rem; font-weight: 500; color: hsl(var(--foreground)); }
+.chat-card { flex: 1 1 0%; display: flex; flex-direction: column; margin: 0 1.5rem 1.5rem; border-radius: 1rem; overflow: hidden; background: #fff; border: 1px solid hsl(var(--border) / 0.1); box-shadow: var(--shadow-sm); }
+.chat-q { padding: 1.25rem 1.5rem; border-bottom: 1px solid hsl(var(--border) / 0.1); }
+.chat-q-row { display: flex; align-items: flex-start; justify-content: space-between; }
+.chat-q-left { display: flex; align-items: flex-start; }
+.chat-q-icon { display: flex; align-items: center; justify-content: center; height: 2rem; width: 2rem; border-radius: 9999px; background: hsl(var(--primary) / 0.1); margin-right: 1rem; flex-shrink: 0; margin-top: 0.25rem; color: hsl(var(--primary)); font-size: 0.875rem; }
+.chat-q-text { flex: 1 1 0%; }
+.chat-q-text h3 { font-size: 1.125rem; font-weight: 500; color: #3B2E2A; line-height: 1.625; }
+.chat-q-right { display: flex; align-items: center; margin-left: 1rem; }
+.chat-date { font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--muted-foreground)); margin-right: 0.75rem; }
+.chat-count { font-size: 0.875rem; line-height: 1.25rem; padding: 0.375rem 0.75rem; border-radius: 9999px; color: hsl(var(--deep-olive)); flex-shrink: 0; font-weight: 500; background: hsl(var(--deep-olive) / 0.1); }
+.chat-count.limit { background: hsl(var(--destructive) / 0.1); }
+.chat-msgs { flex: 1 1 0%; overflow-y: auto; padding: 1.5rem 0; background: hsl(var(--app-background)); }
+.chat-msgs-in { max-width: 56rem; margin: 0 auto; padding: 0 1rem; }
+.chat-msgs-in > * + * { margin-top: 1rem; }
+.refl-label { text-align: center; margin-bottom: 1.5rem; }
+.refl-label span { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; background: hsl(var(--app-background)); color: hsl(var(--primary)); padding: 0.5rem 1rem; border-radius: 9999px; border: 1px solid hsl(var(--primary) / 0.1); }
+.msg { margin-bottom: 1.5rem; }
+.msg-who { margin-bottom: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: hsl(var(--muted-foreground)); }
+.bubble-user { background: hsl(var(--user-bubble)); color: hsl(var(--user-bubble-foreground)); border-radius: 1rem; padding: 1rem; width: 100%; box-shadow: var(--shadow-sm); }
+.bubble-bot { background: hsl(var(--bot-bubble)); color: hsl(var(--bot-bubble-foreground)); border-radius: 1rem; padding: 1rem; width: 100%; box-shadow: var(--shadow-sm); border: 1px solid hsl(var(--border) / 0.1); }
+.bubble-user p, .bubble-bot p { overflow-wrap: break-word; }
+.dots { display: flex; }
+.dots > * + * { margin-left: 0.25rem; }
+.dots div { width: 0.5rem; height: 0.5rem; background: #AAAAAA; border-radius: 9999px; animation: bounce 1s infinite; }
+.chat-inputbar { background: #fff; border-top: 1px solid hsl(var(--border) / 0.1); box-shadow: 0 -2px 8px -2px rgba(0,0,0,0.05); }
+.chat-scroll { display: flex; justify-content: center; margin-top: -1.5rem; margin-bottom: 0.5rem; }
+.chat-scroll button { background: #fff; width: 2.5rem; height: 2.5rem; border-radius: 9999px; box-shadow: var(--shadow-sm); display: flex; align-items: center; justify-content: center; color: hsl(var(--muted-foreground)); border: 1px solid hsl(var(--border) / 0.1); transition: color .15s; font-size: 1.25rem; }
+.chat-scroll button:hover { color: hsl(var(--primary)); }
+.chat-input-in { padding: 0.5rem 1.5rem 1.5rem; max-width: 56rem; margin: 0 auto; }
+.chat-form { display: flex; align-items: flex-end; }
+.chat-form > * + * { margin-left: 0.75rem; }
+.chat-form .grow { position: relative; flex: 1 1 0%; }
+.chat-ta { display: flex; width: 100%; background: hsl(var(--app-background)); border: 1px solid hsl(var(--border) / 0.1); border-radius: 1rem; padding: 0.75rem 1rem; font-size: 1rem; resize: none; min-height: 48px; max-height: 120px; line-height: 1.625; box-shadow: var(--shadow-sm); }
+.chat-ta:focus-visible { outline: none; box-shadow: 0 0 0 1px hsl(var(--primary) / 0.3); }
+.chat-send { width: 3rem; height: 3rem; border-radius: 9999px; padding: 0; box-shadow: var(--shadow-md); flex-shrink: 0; font-size: 1.25rem; }
+.chat-send[hidden] { display: none; }
+.chat-end { display: flex; flex-direction: column; align-items: center; }
+.chat-end > * + * { margin-top: 1rem; }
+.chat-end-msg { background: hsl(var(--destructive) / 0.1); color: hsl(var(--destructive)); border-radius: 1rem; padding: 1rem 1.5rem; font-size: 1rem; line-height: 1.5rem; text-align: center; }
+.chat-end .btn { border-radius: 9999px; padding: 0.75rem 1.5rem; font-size: 1rem; line-height: 1.5rem; }
+.chat-feed { padding: 0 1.5rem 1.5rem; }
+.chat-feed-in { max-width: 56rem; margin: 0 auto; }
+.chat-feed .btn { width: 100%; background: #fff; border-color: hsl(var(--border) / 0.2); border-radius: 1rem; padding: 0.75rem 1.5rem; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: hsl(var(--foreground)); }
+.chat-feed .btn:hover { background: #f9fafb; }
+.chat-feed .btn .ri { margin-right: 0.5rem; }
+
+/* ---------- Feed (pages/Feed.tsx) ---------- */
+.feed { padding: 2.5rem 0 1.5rem; }
+.feed-head { padding: 0 1.5rem; margin-bottom: 1.5rem; }
+.feed-head h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 500; color: hsl(var(--foreground)); margin-bottom: 0.5rem; }
+.feed-head p { font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--muted-foreground)); }
+.feed-list-wrap { padding: 0 1.5rem; flex-grow: 1; }
+.feed-list { padding-top: 1rem; }
+.feed-list > * + * { margin-top: 1.5rem; }
+.feed-item { cursor: pointer; }
+.feed-card { border-radius: 1.5rem; background: linear-gradient(to bottom right, hsl(var(--light-terracotta)), hsl(var(--warm-cream))); transition: all .15s; box-shadow: var(--shadow-sm); border: 1px solid hsl(var(--soft-terracotta) / 10%); }
+.feed-item:hover .feed-card { box-shadow: var(--shadow-md); }
+.feed-date { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; }
+.feed-date span { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: hsl(var(--rich-chestnut)); }
+.feed-q { padding: 1.25rem 2rem; }
+.feed-q h3 { color: hsl(var(--deep-olive)); font-size: 1.25rem; font-weight: 400; line-height: 1.625; }
+.feed-text { padding: 0 2rem 1.25rem; }
+.feed-text p { color: hsl(var(--rich-chestnut)); font-size: 0.875rem; line-height: 1.625; overflow-wrap: break-word; }
+
+/* ---------- Insights (pages/Analysis.tsx, AnalysisProgress, AnalysisCard) ---------- */
+.insights { padding: 1rem 0; }
+.ins-progress { padding: 0 1rem; margin-bottom: 1.5rem; }
+.ap { padding: 1rem; }
+.ap-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.ap-left { display: flex; align-items: center; }
+.ap-left > * + * { margin-left: 0.75rem; }
+.ap-ico { width: 2.5rem; height: 2.5rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: hsl(var(--primary) / 0.1); color: hsl(var(--primary)); }
+.ap-ico.ok { background: hsl(var(--secondary) / 0.1); color: hsl(var(--secondary)); }
+.ap-left h4 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: hsl(var(--foreground)); }
+.ap-left p { font-size: 0.75rem; line-height: 1rem; color: hsl(var(--muted-foreground)); }
+.ap-run { flex-shrink: 0; }
+.ap-run .ri { margin-right: 0.25rem; }
+.ap-bar > * + * { margin-top: 0.5rem; }
+.ap-bar-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; line-height: 1rem; }
+.ap-bar-row .a { font-weight: 500; color: hsl(var(--foreground)); }
+.ap-bar-row .b { color: hsl(var(--muted-foreground)); }
+.progress { position: relative; height: 0.5rem; width: 100%; overflow: hidden; border-radius: 9999px; background: hsl(var(--secondary)); }
+.progress div { height: 100%; width: 100%; background: hsl(var(--primary)); transition: all .15s; }
+.ap-note { margin-top: 0.75rem; padding: 0.75rem; background: hsl(var(--secondary) / 0.05); border-radius: var(--radius); border: 1px solid hsl(var(--secondary) / 0.1); }
+.ap-note-in { display: flex; align-items: center; color: hsl(var(--secondary)); }
+.ap-note-in > * + * { margin-left: 0.5rem; }
+.ap-note-in .ri { font-size: 0.875rem; }
+.ap-note-in p { font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
+.ins-list { padding: 0 1rem; flex-grow: 1; }
+.ins-list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.ins-list-head h3 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: hsl(var(--foreground)); }
+.ins-list-head span { font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--muted-foreground)); }
+.ins-cards > * + * { margin-top: 1rem; }
+.acard { cursor: pointer; transition: all .15s; }
+.acard:hover { box-shadow: var(--shadow-md); }
+.acard-in { padding: 1rem; }
+.acard-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem; }
+.acard-head h3 { font-size: 1rem; font-weight: 500; color: hsl(var(--foreground)); line-height: 1.375; flex: 1 1 0%; margin-right: 0.75rem; }
+.acard-foot { display: flex; align-items: center; justify-content: space-between; font-size: 0.75rem; line-height: 1rem; }
+.acard-date { display: flex; align-items: center; color: hsl(var(--muted-foreground)); }
+.acard-date .ri { margin-right: 0.25rem; }
+.acard-more { display: flex; align-items: center; color: hsl(var(--primary)); }
+.acard-more span { margin-right: 0.25rem; }
+.acard-more .ri { transition: transform .15s; }
+.acard:hover .acard-more { color: hsl(var(--primary) / 0.8); }
+.acard:hover .acard-more .ri { transform: translateX(0.125rem); }
+
+/* ---------- Analysis detail (pages/AnalysisDetail.tsx) ---------- */
+.detail { padding: 1rem 0; }
+.detail-in { padding: 0 1rem; }
+.detail-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+.detail-back { padding: 0.5rem; margin-left: -0.5rem; font-size: 1.125rem; }
+.detail-body > * + * { margin-top: 1.5rem; }
+.detail-body h1 { font-size: 1.25rem; font-weight: 500; color: hsl(var(--foreground)); line-height: 1.625; margin-bottom: 0.75rem; }
+.detail-date { display: flex; align-items: center; font-size: 0.75rem; line-height: 1rem; color: hsl(var(--muted-foreground)); }
+.detail-date .ri { margin-right: 0.25rem; }
+.detail-sec { border-top: 1px solid hsl(var(--border)); padding-top: 1.5rem; }
+.detail-sec h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: hsl(var(--foreground)); margin-bottom: 1rem; display: flex; align-items: center; }
+.detail-sec h2 .ri { margin-right: 0.5rem; color: hsl(var(--primary)); }
+.detail-sec ul > * + * { margin-top: 0.75rem; }
+.detail-sec li { display: flex; align-items: flex-start; }
+.detail-sec li > * + * { margin-left: 0.75rem; }
+.detail-sec li .dot { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: hsl(var(--primary)); margin-top: 0.5rem; flex-shrink: 0; }
+.detail-sec li span { font-size: 0.875rem; line-height: 1.625; color: hsl(var(--muted-foreground)); }
+.detail-prose p { font-size: 1rem; color: hsl(var(--foreground)); line-height: 1.625; margin-top: 1.1428571em; margin-bottom: 1rem; }
+.detail-prose p:first-child { margin-top: 0; }
+.detail-prose p:last-child { margin-bottom: 0; }
+
+/* ---------- Profile (pages/Settings.tsx) ---------- */
+.settings { display: flex; flex-direction: column; min-height: 100vh; background: hsl(var(--background)); }
+.set-top { padding: 0.75rem 1rem; background: hsl(var(--background)); border-bottom: 1px solid hsl(var(--border)); }
+.set-top-in { max-width: 32rem; margin: 0 auto; width: 100%; display: flex; align-items: center; }
+.set-back { display: flex; align-items: center; color: hsl(var(--foreground)); transition: color .15s; margin-right: 0.75rem; border-radius: calc(var(--radius) - 2px); padding: 0.25rem; margin-left: -0.25rem; font-size: 1.25rem; }
+.set-back:hover { color: hsl(var(--primary)); }
+.set-back:focus { outline: none; box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--primary)); }
+.set-brand { display: flex; align-items: center; min-width: 0; flex: 1 1 0%; }
+.set-brand svg { width: 1.25rem; height: 1.25rem; margin-right: 0.5rem; flex-shrink: 0; }
+.set-brand h1 { font-size: 1.125rem; line-height: 1.75rem; font-weight: 500; color: hsl(var(--foreground)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-main { flex: 1 1 0%; max-width: 32rem; margin: 0 auto; width: 100%; padding: 1rem; }
+.set-main > * + * { margin-top: 1rem; }
+.set-card-in { padding: 1rem; }
+.set-card-in h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: hsl(var(--foreground)); margin-bottom: 1rem; }
+.set-label { display: block; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: hsl(var(--foreground)); margin-bottom: 0.5rem; }
+.set-email { display: flex; height: 2.25rem; width: 100%; border-radius: calc(var(--radius) - 2px); border: 1px solid hsl(var(--border)); background: hsl(var(--muted)); padding: 0.5rem 0.75rem; font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--muted-foreground)); word-break: break-all; }
+.set-help { font-size: 0.75rem; line-height: 1rem; color: hsl(var(--muted-foreground)); margin-top: 0.25rem; }
+.set-logout { width: 100%; border-radius: 9999px; padding: 0.625rem 1rem; border-color: hsl(var(--destructive)); color: hsl(var(--destructive)); }
+.set-logout:hover { background: hsl(var(--destructive)); color: #fff; }
+.set-logout:focus { outline: none; box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--destructive)); }
+.set-logout .ri { margin-right: 0.5rem; font-size: 1rem; }
+.set-logout-help { font-size: 0.75rem; line-height: 1rem; color: hsl(var(--muted-foreground)); margin-top: 0.5rem; text-align: center; }
+
+/* ---------- Breakpoints used by today's code: sm 640px, md 768px ---------- */
+@media (min-width: 640px) {
+  .toast-vp { top: auto; bottom: 0; right: 0; flex-direction: column; }
+  .toast { animation-name: toastInUp; }
+  .done-actions { flex-direction: row; }
+  .set-top { padding-top: 1rem; padding-bottom: 1rem; }
+  .set-back { margin-right: 1rem; font-size: 1.5rem; }
+  .set-brand svg { width: 1.5rem; height: 1.5rem; margin-right: 0.75rem; }
+  .set-brand h1 { font-size: 1.25rem; }
+  .set-main { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+  .set-main > * + * { margin-top: 1.5rem; }
+  .set-card-in { padding: 1.5rem; }
+  .set-card-in h2 { font-size: 1.125rem; line-height: 1.75rem; margin-bottom: 1.5rem; }
+  .set-email { height: 2.5rem; word-break: normal; }
+  .set-logout { padding-top: 0.75rem; padding-bottom: 0.75rem; font-size: 1rem; line-height: 1.5rem; }
+  .set-logout .ri { font-size: 1.125rem; }
+}
+@keyframes toastInUp { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+@media (min-width: 768px) {
+  .toast-vp { max-width: 420px; }
+  .drop-input, .chat-ta { font-size: 0.875rem; }
+  .drop-input { line-height: 1.25rem; }
+}
+
+/* ---------- Prototype chrome: not part of the app design ---------- */
+#proto { position: fixed; top: 6px; right: 6px; z-index: 1000; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #fff; text-align: right; }
+#proto-toggle { background: #111827; color: #fff; border: 1px dashed #9ca3af; border-radius: 4px; padding: 3px 8px; font: inherit; letter-spacing: 0.04em; text-transform: uppercase; }
+#proto-panel { margin-top: 4px; background: #111827; border: 1px dashed #9ca3af; border-radius: 4px; padding: 8px; text-align: left; width: 232px; max-width: calc(100vw - 12px); }
+#proto-panel[hidden] { display: none; }
+#proto-panel label { display: block; margin-bottom: 6px; }
+#proto-panel select { display: block; width: 100%; margin-top: 3px; font: inherit; color: #111827; background: #fff; border: 1px solid #9ca3af; border-radius: 3px; padding: 3px; }
+#proto-panel .chk { display: flex; align-items: center; gap: 6px; margin: 0; }
+.pnote { display: none; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0; text-align: left; text-transform: none; white-space: normal; background: #eef2ff; color: #312e81; border: 1px dashed #4338ca; border-radius: 4px; padding: 4px 6px; margin: 6px 1rem; overflow-wrap: anywhere; opacity: 1; }
+.pnote::before { content: "Prototype note: "; font-weight: 700; }
+body.notes-on .pnote { display: block; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="loading" id="loading" hidden>
+  <div class="loading-in">
+    <div class="spin"><svg class="ri" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.364 5.63604L16.9497 7.05025C15.683 5.7835 13.933 5 12 5C8.13401 5 5 8.13401 5 12C5 15.866 8.13401 19 12 19C15.866 19 19 15.866 19 12H21C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C14.4853 3 16.7353 4.00736 18.364 5.63604Z"/></svg></div>
+    <div class="txt pulse">Loading...</div>
+  </div>
+</div>
+
+<div class="toast-vp" id="toasts"></div>
+
+<div id="proto" aria-label="Prototype controls">
+  <button id="proto-toggle" type="button" aria-expanded="false" aria-controls="proto-panel">Prototype</button>
+  <div id="proto-panel" hidden>
+    <label>Prototype: jump to screen
+      <select id="proto-jump">
+        <option value="signin">1. Sign in</option>
+        <option value="today">2. Today</option>
+        <option value="conv">3. Conversation - new drop</option>
+        <option value="warn">3. Conversation - 6th exchange warning</option>
+        <option value="closed">3. Conversation - closed after 7th</option>
+        <option value="done">4. Today - done state</option>
+        <option value="feed">5. Feed</option>
+        <option value="insights">6. Insights - 3 unanalyzed</option>
+        <option value="generating">6. Insights - generating (held)</option>
+        <option value="detail">7. Analysis detail</option>
+        <option value="profile">8. Profile</option>
+      </select>
+    </label>
+    <label class="chk"><input type="checkbox" id="proto-notes"> Prototype: show annotations</label>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Icons (Remix Icon 4.2.0 paths) ---------- */
+  var ICONS = {
+    'calendar-line': 'M9 1V3H15V1H17V3H21C21.5523 3 22 3.44772 22 4V20C22 20.5523 21.5523 21 21 21H3C2.44772 21 2 20.5523 2 20V4C2 3.44772 2.44772 3 3 3H7V1H9ZM20 11H4V19H20V11ZM7 5H4V9H20V5H17V7H15V5H9V7H7V5Z',
+    'chat-1-line': 'M10 3H14C18.4183 3 22 6.58172 22 11C22 15.4183 18.4183 19 14 19V22.5C9 20.5 2 17.5 2 11C2 6.58172 5.58172 3 10 3ZM12 17H14C17.3137 17 20 14.3137 20 11C20 7.68629 17.3137 5 14 5H10C6.68629 5 4 7.68629 4 11C4 14.61 6.46208 16.9656 12 19.4798V17Z',
+    'check-line': 'M9.9997 15.1709L19.1921 5.97852L20.6063 7.39273L9.9997 17.9993L3.63574 11.6354L5.04996 10.2212L9.9997 15.1709Z',
+    'history-line': 'M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12H4C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4C9.25022 4 6.82447 5.38734 5.38451 7.50024L8 7.5V9.5H2V3.5H4L3.99989 5.99918C5.82434 3.57075 8.72873 2 12 2ZM13 7L12.9998 11.585L16.2426 14.8284L14.8284 16.2426L10.9998 12.413L11 7H13Z',
+    'bar-chart-2-line': 'M2 13H8V21H2V13ZM16 8H22V21H16V8ZM9 3H15V21H9V3ZM4 15V19H6V15H4ZM11 5V19H13V5H11ZM18 10V19H20V10H18Z',
+    'user-line': 'M4 22C4 17.5817 7.58172 14 12 14C16.4183 14 20 17.5817 20 22H18C18 18.6863 15.3137 16 12 16C8.68629 16 6 18.6863 6 22H4ZM12 13C8.685 13 6 10.315 6 7C6 3.685 8.685 1 12 1C15.315 1 18 3.685 18 7C18 10.315 15.315 13 12 13ZM12 11C14.21 11 16 9.21 16 7C16 4.79 14.21 3 12 3C9.79 3 8 4.79 8 7C8 9.21 9.79 11 12 11Z',
+    'arrow-left-s-line': 'M10.8284 12.0007L15.7782 16.9504L14.364 18.3646L8 12.0007L14.364 5.63672L15.7782 7.05093L10.8284 12.0007Z',
+    'question-line': 'M12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22ZM12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20ZM11 15H13V17H11V15ZM13 13.3551V14H11V12.5C11 11.9477 11.4477 11.5 12 11.5C12.8284 11.5 13.5 10.8284 13.5 10C13.5 9.17157 12.8284 8.5 12 8.5C11.2723 8.5 10.6656 9.01823 10.5288 9.70577L8.56731 9.31346C8.88637 7.70919 10.302 6.5 12 6.5C13.933 6.5 15.5 8.067 15.5 10C15.5 11.5855 14.4457 12.9248 13 13.3551Z',
+    'arrow-down-s-line': 'M11.9999 13.1714L16.9497 8.22168L18.3639 9.63589L11.9999 15.9999L5.63599 9.63589L7.0502 8.22168L11.9999 13.1714Z',
+    'arrow-up-line': 'M13.0001 7.82843V20H11.0001V7.82843L5.63614 13.1924L4.22192 11.7782L12.0001 4L19.7783 11.7782L18.3641 13.1924L13.0001 7.82843Z',
+    'arrow-left-line': 'M7.82843 10.9999H20V12.9999H7.82843L13.1924 18.3638L11.7782 19.778L4 11.9999L11.7782 4.22168L13.1924 5.63589L7.82843 10.9999Z',
+    'bar-chart-line': 'M3 12H5V21H3V12ZM19 8H21V21H19V8ZM11 2H13V21H11V2Z',
+    'brain-line': 'M9 4C10.1046 4 11 4.89543 11 6V12.8271C10.1058 12.1373 8.96602 11.7305 7.6644 11.5136L7.3356 13.4864C8.71622 13.7165 9.59743 14.1528 10.1402 14.7408C10.67 15.3147 11 16.167 11 17.5C11 18.8807 9.88071 20 8.5 20C7.11929 20 6 18.8807 6 17.5V17.1493C6.43007 17.2926 6.87634 17.4099 7.3356 17.4864L7.6644 15.5136C6.92149 15.3898 6.1752 15.1144 5.42909 14.7599C4.58157 14.3573 4 13.499 4 12.5C4 11.6653 4.20761 11.0085 4.55874 10.5257C4.90441 10.0504 5.4419 9.6703 6.24254 9.47014L7 9.28078V6C7 4.89543 7.89543 4 9 4ZM12 3.35418C11.2671 2.52376 10.1947 2 9 2C6.79086 2 5 3.79086 5 6V7.77422C4.14895 8.11644 3.45143 8.64785 2.94126 9.34933C2.29239 10.2415 2 11.3347 2 12.5C2 14.0652 2.79565 15.4367 4 16.2422V17.5C4 19.9853 6.01472 22 8.5 22C9.91363 22 11.175 21.3482 12 20.3287C12.825 21.3482 14.0864 22 15.5 22C17.9853 22 20 19.9853 20 17.5V16.2422C21.2044 15.4367 22 14.0652 22 12.5C22 11.3347 21.7076 10.2415 21.0587 9.34933C20.5486 8.64785 19.8511 8.11644 19 7.77422V6C19 3.79086 17.2091 2 15 2C13.8053 2 12.7329 2.52376 12 3.35418ZM18 17.1493V17.5C18 18.8807 16.8807 20 15.5 20C14.1193 20 13 18.8807 13 17.5C13 16.167 13.33 15.3147 13.8598 14.7408C14.4026 14.1528 15.2838 13.7165 16.6644 13.4864L16.3356 11.5136C15.034 11.7305 13.8942 12.1373 13 12.8271V6C13 4.89543 13.8954 4 15 4C16.1046 4 17 4.89543 17 6V9.28078L17.7575 9.47014C18.5581 9.6703 19.0956 10.0504 19.4413 10.5257C19.7924 11.0085 20 11.6653 20 12.5C20 13.499 19.4184 14.3573 18.5709 14.7599C17.8248 15.1144 17.0785 15.3898 16.3356 15.5136L16.6644 17.4864C17.1237 17.4099 17.5699 17.2926 18 17.1493Z',
+    'lightbulb-line': 'M9.97308 18H11V13H13V18H14.0269C14.1589 16.7984 14.7721 15.8065 15.7676 14.7226C15.8797 14.6006 16.5988 13.8564 16.6841 13.7501C17.5318 12.6931 18 11.385 18 10C18 6.68629 15.3137 4 12 4C8.68629 4 6 6.68629 6 10C6 11.3843 6.46774 12.6917 7.31462 13.7484C7.40004 13.855 8.12081 14.6012 8.23154 14.7218C9.22766 15.8064 9.84103 16.7984 9.97308 18ZM10 20V21H14V20H10ZM5.75395 14.9992C4.65645 13.6297 4 11.8915 4 10C4 5.58172 7.58172 2 12 2C16.4183 2 20 5.58172 20 10C20 11.8925 19.3428 13.6315 18.2443 15.0014C17.624 15.7748 16 17 16 18.5V21C16 22.1046 15.1046 23 14 23H10C8.89543 23 8 22.1046 8 21V18.5C8 17 6.37458 15.7736 5.75395 14.9992Z',
+    'loader-4-line': 'M18.364 5.63604L16.9497 7.05025C15.683 5.7835 13.933 5 12 5C8.13401 5 5 8.13401 5 12C5 15.866 8.13401 19 12 19C15.866 19 19 15.866 19 12H21C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C14.4853 3 16.7353 4.00736 18.364 5.63604Z',
+    'time-line': 'M12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22ZM12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20ZM13 12H17V14H11V7H13V12Z',
+    'arrow-right-line': 'M16.1716 10.9999L10.8076 5.63589L12.2218 4.22168L20 11.9999L12.2218 19.778L10.8076 18.3638L16.1716 12.9999H4V10.9999H16.1716Z',
+    'logout-box-line': 'M4 18H6V20H18V4H6V6H4V3C4 2.44772 4.44772 2 5 2H19C19.5523 2 20 2.44772 20 3V21C20 21.5523 19.5523 22 19 22H5C4.44772 22 4 21.5523 4 21V18ZM6 11H13V13H6V16L1 12L6 8V11Z'
+  };
+  function ic(name, cls) {
+    return '<svg class="ri' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[name] + '"/></svg>';
+  }
+  /* client/src/assets/drop-logo-final.svg */
+  var LOGO = '<svg viewBox="0 0 24 24" fill="none" role="img" aria-label="Drop logo"><circle cx="12" cy="12" r="2" fill="#D27D52"/><path d="M12 4L12 8M12 16L12 20M4 12L8 12M16 12L20 12M6.5 6.5L9 9M15 15L17.5 17.5M6.5 17.5L9 15M15 9L17.5 6.5" stroke="#D27D52" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function note(text) { return '<div class="pnote">' + esc(text) + '</div>'; }
+  function fmtShort(d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+  function fmtLong(d) { return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); }
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- Fixture data: all invented ---------- */
+  var TODAY = new Date(2026, 11, 12);
+  var EMAIL = 'sam.rivera@example.com';
+  var TODAY_QUESTION = 'When did you feel most at peace today?';
+  var SAMPLE_DROP = 'On the walk back from the pharmacy at lunch. I left my phone in my bag, the street was quiet, and for ten minutes nobody needed anything from me. I did not realize how loud the morning had been until it stopped.';
+  var TODAY_OPENING = 'Thank you for sharing that. It sounds like that moment really mattered, and I am glad you stopped long enough to notice it. What was it about that moment that let you settle?';
+  var EXCHANGE_LIMIT = 7;
+
+  /* Scripted coach replies by exchange number, used when a conversation has no reply of its own for that exchange. */
+  var GENERIC = {
+    1: 'That makes a lot of sense. It sounds like it is less about the moment itself and more about what you let yourself put down for a while. What were you carrying before it?',
+    2: 'I hear you. That is a lot to hold, and no wonder the quiet felt so good. When that weight comes back, what does it usually sound like in your head?',
+    3: 'Thank you for being honest about that. I do not think that voice is the whole truth about you. If a close friend said the same thing about themselves, what would you tell them?',
+    4: 'I love that answer. You are kinder to them than you are to yourself, and you clearly know how. What would it look like to offer yourself a little of that tomorrow?',
+    5: 'That feels doable, and small is good. Small is what actually happens. What might get in the way, and how could you make it easier?',
+    6: 'That is a thoughtful plan. We have one message left in this session, so I want to leave room for you: is there anything else you would like to share before we close?',
+    7: 'Thank you for today. Here is what I heard: you noticed something true about yourself, you looked at what sits underneath it, and you named one small step you can actually take. That is good work. Thank you for the conversation, and come back tomorrow to tell me how it went.'
+  };
+
+  var BOUNDARY_EXCHANGES = [
+    ['That I am letting the team down. Someone else is stuck with it now.',
+     'I hear that. You care about the people around you, and that is a good thing. I am curious though: if a teammate said no to protect their week, would you think they had let you down?'],
+    ['No. I would probably respect it, honestly.',
+     'Interesting, right? You would offer them respect and you are offering yourself guilt. Where do you think you learned that your own limits count for less?'],
+    ['Probably growing up. Being the helpful one was how I got noticed at home.',
+     'That lands. Being helpful was how you earned your place, so saying no can feel like risking it. What happened today that the younger you would not have predicted?'],
+    ['Nothing bad happened. She did not think less of me. She actually thanked me for being upfront.',
+     'She thanked you. That is real evidence against the old rule. How does it feel to let that in for a second?'],
+    ['Strange. A little lighter. I am not used to it being that easy.',
+     'Lighter is worth noticing. It will not always be that easy, but today shows it can be. What is one small no you could practice this week to keep building that muscle?'],
+    ['I could skip the Thursday planning call I do not really need to be in.',
+     'That sounds like a perfect low-stakes rep. We have one message left in this session, so I want to make room for you: is there anything else you would like to share before we close?'],
+    ['Just that I am glad I wrote this down. I would have talked myself out of feeling good about it.',
+     'I am glad you did too. Here is what I am taking from today: you set a clear boundary even though it scared you, the guilt comes from an old rule about earning your place by helping, and the real response you got was respect. Your next step is the Thursday call. Thank you for being so open with me. Come back and tell me how it goes.']
+  ];
+
+  function conv(opening, exchanges) {
+    var msgs = [{ u: false, t: opening }];
+    exchanges.forEach(function (e) { msgs.push({ u: true, t: e[0] }); msgs.push({ u: false, t: e[1] }); });
+    return msgs;
+  }
+
+  function makeData() {
+    return {
+      drops: [
+        { id: 'd1211', date: new Date(2026, 11, 11), analyzed: false,
+          q: 'What\'s one thing you\'d like to improve about tomorrow?',
+          text: 'Honestly, my mornings. I hit snooze three times, skipped breakfast and opened my laptop already feeling behind. Tomorrow I want to get up at the first alarm and give myself twenty quiet minutes before I look at a single message.',
+          msgs: conv('Twenty quiet minutes sounds like a gift to yourself, not just a productivity fix. I can hear how much starting the day behind wears on you. What usually pulls you toward the laptop first thing?', [
+            ['I think it is fear that something blew up overnight. If I check right away I feel like I am in control.',
+             'That makes a lot of sense. Checking is a way of calming the worry, even if it costs you the calm morning. When something really did blow up overnight, how often did those first few minutes change the outcome?'],
+            ['Almost never. Maybe once this year.',
+             'So the fear is loud, but the evidence is pretty quiet. That is worth sitting with. What would make it easier to leave the phone alone for those twenty minutes tomorrow?']
+          ]), script: {} },
+        { id: 'd1210', date: new Date(2026, 11, 10), analyzed: false,
+          q: 'What boundaries did you set or maintain today?',
+          text: 'I told my manager I could not take on the vendor review this week. My stomach was in knots before I said it, but she just nodded and asked who else could pick it up. I kept waiting for the guilt to fade and it mostly did not.',
+          msgs: conv('That took courage, especially with your stomach in knots. And it sounds like the conversation itself went far better than your body expected. What do you think the guilt is trying to tell you?', BOUNDARY_EXCHANGES),
+          script: {} },
+        { id: 'd1208', date: new Date(2026, 11, 8), analyzed: true,
+          q: 'What was a moment when you felt proud of yourself?',
+          text: 'I finally ran the full 5k loop around the reservoir without stopping. Six weeks ago I could not make it to the first bench. Nobody was there to see it and I was proud anyway.',
+          msgs: conv('Six weeks from the first bench to the full loop. That is a real change, and I love that the pride did not need an audience. What kept you coming back on the days you did not feel like it?', [
+            ['I stopped aiming for a good run and just aimed to show up. Some days I walked half of it.',
+             'Showing up over performing. That is a quietly powerful shift. Where else in your life might that same rule take some pressure off?']
+          ]), script: {} },
+        { id: 'd1207', date: new Date(2026, 11, 7), analyzed: true,
+          q: 'Who made a positive impact on your day and why?',
+          text: 'My neighbor from downstairs. She saw me carrying groceries in the rain and held the door, then asked how the new job was going and actually waited for the answer. It was two minutes and it changed my whole afternoon.',
+          msgs: conv('Two minutes of someone really listening can do that. It sounds like being asked, and then waited for, is what stayed with you. When did you last feel that kind of attention from someone?', [
+            ['Not for a while. Most of my conversations lately are logistics.',
+             'That is an honest thing to notice. Logistics keep life running, but they do not make you feel known. Who is one person you could ask a real question this week, the way she asked you?']
+          ]), script: {} },
+        { id: 'd1205', date: new Date(2026, 11, 5), analyzed: true,
+          q: 'What challenge did you overcome recently?',
+          text: 'I gave the quarterly update to the whole department on Tuesday. I have dodged presenting for two years. My voice shook for the first minute and then it just stopped shaking.',
+          msgs: conv('Two years of dodging and then you stood up and did it. And I love that detail: the shaking stopped on its own. What do you think changed between the first minute and the second?', [
+            ['I looked up and people were just listening. Nobody was waiting for me to fail.',
+             'So the audience in your head was much harsher than the one in the room. That is a pattern worth remembering. What would you tell yourself the next time the dread shows up?']
+          ]), script: {} },
+        { id: 'd1129', date: new Date(2026, 10, 29), analyzed: true,
+          q: 'What made you feel grateful today?',
+          text: 'My sister called just to talk. No favor, no news. We ended up laughing about the camping trip where the tent collapsed. I did not realize how much I needed that until I hung up.',
+          msgs: conv('A call with no agenda is such a good thing. It sounds like the laughing reached something that had been tight in you. What had you been needing before she called?', [
+            ['A break from being the responsible one, I think. With her I am just the little sibling.',
+             'Just the little sibling. There is real rest in that. How could you get a bit more of that feeling into an ordinary week?']
+          ]), script: {} },
+        { id: 'd1128', date: new Date(2026, 10, 28), analyzed: true,
+          q: 'What\'s something you learned about yourself this week?',
+          text: 'I learned that I say "I\'m fine" on autopilot. A friend asked how I was doing after the move and I said fine before I had even thought about it. I am not fine, I am exhausted.',
+          msgs: conv('Catching that autopilot is a big deal. Most people never notice it. And thank you for saying the true thing here: you are exhausted. What does "fine" protect you from?', [
+            ['From being a burden. If I am fine, nobody has to do anything.',
+             'That is a heavy job, making sure nobody has to do anything for you. What do you imagine would happen if you gave that friend the honest answer?']
+          ]), script: {} },
+        { id: 'd1127', date: new Date(2026, 10, 27), analyzed: true,
+          q: 'What brought you joy today, even if just for a moment?',
+          text: 'The light on my walk home. The sun came through the trees on the canal path and everything went gold for about a minute. I stopped and just stood there like a tourist in my own neighborhood.',
+          msgs: conv('A tourist in your own neighborhood. I love that. You let yourself stop, which is half of what joy needs. What made you pause today instead of walking on?', [
+            ['I had left my headphones at work, so I was actually paying attention for once.',
+             'Funny how a small accident opened the door. It makes me wonder what else is there when the noise is off. Would you try one walk this week without headphones on purpose?']
+          ]), script: {} }
+      ],
+      analyses: [
+        { id: 'a2', date: new Date(2026, 11, 9),
+          summary: 'Your feared audience is harsher than the real one; showing up beats performing.',
+          points: [
+            'Before the presentation and the run, you predicted judgment that never arrived.',
+            'Lowering the bar to "just show up" is what produced your biggest wins.',
+            'Brief moments of real attention affect you deeply, while most of your conversations are logistics.',
+            'Next step: ask one person a real question this week and wait for the answer.'
+          ],
+          body: [
+            'Across these three entries a clear pattern shows up: you expect to be judged, and then you are not. You dodged presenting for two years, and the room simply listened. You assumed a run only counted if it was a good one, and the full loop came after you stopped grading yourself. The dread was real each time, but it described the audience in your head, not the one in front of you.',
+            'In cognitive behavioral terms this is fortune telling: treating a prediction as a fact. Your own entries hold the counter-evidence. It is also worth noticing how strongly two minutes of real attention from a neighbor landed. That suggests you are running low on connection, and that you may be giving others less of your full attention than you would like to receive.',
+            'Keep the rule that worked: aim to show up, not to perform. Before the next thing you dread, write down what you predict will happen, then check it afterwards. And pick one person this week to ask a real question, the way your neighbor asked you.'
+          ] },
+        { id: 'a1', date: new Date(2026, 10, 30),
+          summary: 'You recharge when you stop performing a role and let yourself be present.',
+          points: [
+            'Joy and gratitude showed up when you dropped a role: the commuter on autopilot, the responsible one.',
+            '"I\'m fine" works as a shield against being a burden, and it costs you support.',
+            'Try one honest answer this week when someone asks how you are.'
+          ],
+          body: [
+            'Your three entries share a quiet theme. The moments that fed you, the gold light on the canal path and the call with your sister, both happened when you were not doing a job for anyone. You were not being productive, responsible or fine. You were just there.',
+            'The entry about saying "I\'m fine" on autopilot explains why those moments are rare. You hold a belief that needing something makes you a burden, so you close the door before anyone can walk through it. That belief keeps you safe from asking, and it also keeps you exhausted.',
+            'Test the belief in a small way. The next time a friend asks how you are, give the honest answer once and notice what actually happens. And protect one walk this week with no headphones, on purpose this time.'
+          ] }
+      ]
+    };
+  }
+
+  var NEW_ANALYSIS = {
+    id: 'a3', date: TODAY,
+    summary: 'When you protect your time, the outcome you fear rarely arrives.',
+    points: [
+      'Guilt after saying no traces back to an old rule: you earn your place by being helpful.',
+      'Checking messages first thing soothes the worry but almost never changes the outcome.',
+      'The evidence you collected this week contradicts both fears. Let it count.',
+      'Practice one small no and one phone-free morning before your next analysis.'
+    ],
+    body: [
+      'These entries circle the same question from three sides: what happens if you stop being available? You said no to your manager and waited for a fallout that did not come. You named the urge to check your laptop the moment you wake up. And in today\'s reflection you described what peace feels like when it does arrive.',
+      'Underneath both the guilt and the checking is one belief: that your value depends on being useful and on call. In cognitive behavioral terms you are overestimating the cost of a limit and discounting the evidence against that cost. Your manager thanked you. By your own count, the early check changed the outcome about once this year.',
+      'You do not need a bigger insight here, you need more repetitions. Skip the Thursday call as planned. Give yourself the twenty quiet minutes tomorrow and write down what you were afraid would happen. Then check whether it did.'
+    ]
+  };
+
+  /* ---------- State ---------- */
+  var data = makeData();
+  var state = { screen: 'signin', convId: null, detailId: null, generating: false };
+  var timers = [];
+  function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); return t; }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function getDrop(id) { return data.drops.filter(function (d) { return d.id === id; })[0]; }
+  function todayDrop() { return getDrop('d1212'); }
+  function unanalyzed() { return data.drops.filter(function (d) { return !d.analyzed; }); }
+  /* FR-2.f: exchanges used = the person's messages that have a saved coach reply. */
+  function used(drop) {
+    var n = 0;
+    drop.msgs.forEach(function (m, i) { if (m.u && drop.msgs[i + 1] && !drop.msgs[i + 1].u) n++; });
+    return n;
+  }
+
+  function addTodayDrop(text, withSavedOpening) {
+    var drop = { id: 'd1212', date: TODAY, analyzed: false, q: TODAY_QUESTION, text: text, msgs: [], script: {} };
+    if (withSavedOpening) drop.msgs.push({ u: false, t: TODAY_OPENING });
+    data.drops.unshift(drop);
+    return drop;
+  }
+
+  /* ---------- Coach replies: typing dots, then the reply streams in word by word ---------- */
+  function startReply(drop, text) {
+    drop.typing = true; drop.stream = null;
+    paintConv(drop);
+    later(function () {
+      var words = text.split(' '), i = 0;
+      drop.stream = '';
+      (function tick() {
+        i++;
+        drop.stream = words.slice(0, i).join(' ');
+        if (i < words.length) { paintConv(drop); later(tick, 32); return; }
+        drop.msgs.push({ u: false, t: text });
+        drop.typing = false; drop.stream = null;
+        paintConv(drop);
+      })();
+    }, 650);
+  }
+  function finishPending() {
+    clearTimers();
+    data.drops.forEach(function (d) {
+      if (d.typing) { d.typing = false; d.stream = null; if (d.pendingText) d.msgs.push({ u: false, t: d.pendingText }); }
+      d.pendingText = null;
+    });
+  }
+  function coachReply(drop, text) { drop.pendingText = text; startReply(drop, text); }
+  function paintConv(drop) {
+    if (!drop.typing) drop.pendingText = null;
+    if (state.screen !== 'conv' || state.convId !== drop.id || !$('chat-list')) return;
+    $('chat-list').innerHTML = msgsHtml(drop);
+    var box = $('chat-messages'); box.scrollTop = box.scrollHeight;
+    var n = used(drop), c = $('chat-count');
+    c.textContent = n + '/' + EXCHANGE_LIMIT;
+    c.className = 'chat-count' + (n >= EXCHANGE_LIMIT ? ' limit' : '');
+    if (!drop.typing && n >= EXCHANGE_LIMIT) { $('chat-input').innerHTML = inputHtml(drop); bindInput(drop); }
+    else if ($('chat-send')) $('chat-send').disabled = !!drop.typing;
+  }
+
+  /* ---------- Shared chrome ---------- */
+  function headerHtml() {
+    return '<header class="app-header"><div class="app-header-in"><div class="app-header-brand">' + LOGO +
+      '<h1>Drop</h1></div><div></div></div></header>' +
+      note('FR-6: the header Log out button and the notification, search and add icons are removed. Sign out lives only on Profile.');
+  }
+  function navHtml(active) {
+    function item(key, icon, label) {
+      return '<div class="nav-icon' + (active === key ? ' active' : '') + '" data-nav="' + key + '" role="button" tabindex="0">' +
+        '<div class="nav-glyph">' + (icon ? ic(icon) : '') + '</div><span class="nav-label">' + label + '</span></div>';
+    }
+    /* The Today item uses ri-water-drop-line, which Remix Icon 4.2.0 does not define, so no glyph renders today. */
+    return '<nav class="bnav"><div class="bnav-in">' +
+      item('today', null, 'Today') + item('feed', 'history-line', 'Feed') +
+      item('insights', 'bar-chart-2-line', 'Insights') + item('profile', 'user-line', 'Profile') +
+      '</div></nav>';
+  }
+  function layout(inner, active, withHeader) {
+    return '<div class="layout">' + (withHeader ? headerHtml() : '') + '<main>' + inner + '</main>' + navHtml(active) + '</div>';
+  }
+  function datePill() { return '<div class="date-pill">' + ic('calendar-line') + fmtLong(TODAY) + '</div>'; }
+
+  /* ---------- Screens ---------- */
+  function signinHtml() {
+    return '<div class="login"><div class="login-card">' +
+      '<div class="login-top"><svg viewBox="0 0 24 24" fill="none" width="64" height="64" role="img" aria-label="Drop logo">' + LOGO.replace(/^<svg[^>]*>|<\/svg>$/g, '') + '</svg>' +
+      '<h1>Welcome to Drop</h1><p>Your personal space for reflection and growth</p></div>' +
+      '<div class="login-actions"><p class="lead">Please sign in to continue to your journaling experience</p>' +
+      '<button class="btn btn-default btn-lg w-full" id="signin-btn" type="button">Continue with Google</button>' +
+      note('FR-5.b: Google only. The button replaces "Sign in with Replit"; the card is otherwise unchanged.') +
+      '<p class="foot">Drop helps you reflect on your day with thoughtful prompts and AI-powered guidance</p>' +
+      '</div></div></div>';
+  }
+
+  function todayHtml() {
+    if (todayDrop()) {
+      return layout('<section class="page done">' +
+        '<div class="date-wrap">' + datePill() + '</div>' +
+        '<div class="q-wrap"><div class="q-card"><div class="q-card-in">' +
+        '<div class="done-check">' + ic('check-line') + '</div>' +
+        '<h2>Great job! You\'ve completed your drop for today.</h2>' +
+        '<p class="sub">Your daily reflection has been saved. Check back tomorrow for a new question to continue your journey of self-discovery.</p>' +
+        '</div></div></div>' +
+        '<div class="done-actions">' +
+        '<button class="btn btn-terracotta" id="done-feed" type="button">' + ic('history-line') + 'View Your Reflections</button>' +
+        '<button class="btn btn-continue" id="done-chat" type="button">' + ic('chat-1-line') + 'Continue Chat</button>' +
+        '</div>' +
+        note('FR-1.g: Continue Chat opens the latest drop\'s conversation. Today it leads to a not-found page.') +
+        '</section>', 'today', true);
+    }
+    return layout('<section class="page">' +
+      '<div class="today-date">' + datePill() + '</div>' +
+      '<div class="today-q"><div class="q-card"><div class="q-card-in"><p class="q-text">' + esc(TODAY_QUESTION) + '</p></div></div></div>' +
+      '<div class="today-form"><form id="drop-form" novalidate>' +
+      '<div><div class="field"><div class="float-label">Your reflection</div>' +
+      '<textarea class="drop-input" id="drop-text" placeholder="Share your thoughts here..." aria-label="Your reflection"></textarea></div></div>' +
+      '<div class="center-row"><button type="submit" class="btn btn-terracotta btn-submit"><span>' + ic('chat-1-line') + 'Continue with Dropbot</span></button></div>' +
+      '</form></div></section>', 'today', true);
+  }
+
+  function msgsHtml(drop) {
+    var h = '<div class="refl-label"><span>Your reflection</span></div>' +
+      '<div class="msg"><div class="msg-who">You</div><div class="bubble-user"><p>' + esc(drop.text) + '</p></div></div>';
+    drop.msgs.forEach(function (m) {
+      h += '<div class="msg"><div class="msg-who">' + (m.u ? 'You' : 'DropBot') + '</div><div class="' + (m.u ? 'bubble-user' : 'bubble-bot') + '"><p>' + esc(m.t) + '</p></div></div>';
+    });
+    if (drop.typing) {
+      h += '<div class="msg"><div class="msg-who">DropBot</div><div class="bubble-bot">' +
+        (drop.stream === null
+          ? '<div class="dots"><div></div><div style="animation-delay:0.2s"></div><div style="animation-delay:0.4s"></div></div>'
+          : '<p>' + esc(drop.stream) + '</p>') + '</div></div>';
+    }
+    return h;
+  }
+  function inputHtml(drop) {
+    if (used(drop) >= EXCHANGE_LIMIT) {
+      return '<div class="chat-end"><div class="chat-end-msg"><p>You\'ve reached the end of your chat with DropBot</p></div>' +
+        '<button class="btn btn-terracotta" id="chat-end-feed" type="button">Go to Feed</button></div>';
+    }
+    return '<form class="chat-form" id="chat-form"><div class="grow">' +
+      '<textarea class="chat-ta" id="chat-ta" rows="1" placeholder="Type a message..." aria-label="Type a message"></textarea></div>' +
+      '<button type="submit" class="btn btn-terracotta chat-send" id="chat-send" aria-label="Send message" hidden>' + ic('arrow-up-line') + '</button></form>';
+  }
+  function convHtml(drop) {
+    var n = used(drop);
+    return layout('<section class="chat">' +
+      '<div class="chat-top"><div class="chat-top-in"><div class="chat-top-left">' +
+      '<button class="chat-back" id="chat-back" type="button" aria-label="Go back">' + ic('arrow-left-s-line') + '</button>' +
+      '<div class="chat-brand">' + LOGO + '<h2>Dropbot Chat</h2></div></div></div></div>' +
+      note('FR-2.f: the counter shows exchanges used out of 7 and rises when the coach reply is saved. Today it rises on send.') +
+      note('FR-2.c: the coach reply streams in as it is written. Today it appears whole after the typing dots.') +
+      note('FR-2.h: the 6th reply says one message is left and the 7th closes with a summary. Both are coach text, with no new interface element.') +
+      note('FR-2.g: after the 7th exchange the existing end-of-chat block replaces the message box.') +
+      '<div class="chat-card">' +
+      '<div class="chat-q"><div class="chat-q-row"><div class="chat-q-left">' +
+      '<span class="chat-q-icon">' + ic('question-line') + '</span>' +
+      '<div class="chat-q-text"><h3>' + esc(drop.q) + '</h3></div></div>' +
+      '<div class="chat-q-right"><div class="chat-date">' + fmtLong(drop.date) + '</div>' +
+      '<div class="chat-count' + (n >= EXCHANGE_LIMIT ? ' limit' : '') + '" id="chat-count">' + n + '/' + EXCHANGE_LIMIT + '</div></div></div></div>' +
+      '<div class="chat-msgs" id="chat-messages"><div class="chat-msgs-in">' +
+      '<div id="chat-list">' + msgsHtml(drop) + '</div></div></div>' +
+      '<div class="chat-inputbar"><div class="chat-scroll"><button type="button" id="chat-scroll" aria-label="Scroll to bottom">' + ic('arrow-down-s-line') + '</button></div>' +
+      '<div class="chat-input-in" id="chat-input">' + inputHtml(drop) + '</div></div>' +
+      '</div>' +
+      '<div class="chat-feed"><div class="chat-feed-in"><button class="btn btn-outline" id="chat-feed" type="button">' + ic('arrow-left-line') + 'Go to Feed</button></div></div>' +
+      '</section>', null, false);
+  }
+
+  function feedHtml() {
+    var n = data.drops.length;
+    return layout('<section class="page feed">' +
+      '<div class="feed-head"><h1>Your Reflections</h1><p>' + n + ' reflection' + (n === 1 ? '' : 's') + ' on your journey</p></div>' +
+      '<div class="feed-list-wrap"><div class="feed-list">' +
+      data.drops.map(function (d) {
+        return '<div class="feed-item" data-drop="' + d.id + '" role="button" tabindex="0"><div class="feed-card">' +
+          '<div class="feed-date"><span>' + fmtShort(d.date) + '</span></div>' +
+          '<div class="feed-q"><h3>' + esc(d.q) + '</h3></div>' +
+          '<div class="feed-text"><p>' + esc(d.text) + '</p></div></div></div>';
+      }).join('') +
+      '</div></div></section>', 'feed', true);
+  }
+
+  function insightsHtml() {
+    var count = unanalyzed().length, eligible = count >= 3, remaining = Math.max(0, 3 - count);
+    var msg = eligible ? 'You\'re ready for insights!'
+      : remaining === 1 ? 'Almost there! Just 1 more entry needed.'
+      : remaining === 2 ? 'You\'re so close! 2 more entries to go.'
+      : 'Drop deeper with an analysis after 3 entries';
+    var pct = Math.min(count / 3 * 100, 100);
+    var n = data.analyses.length;
+    return layout('<section class="page insights">' +
+      '<div class="ins-progress"><div class="card ap">' +
+      '<div class="ap-top"><div class="ap-left">' +
+      '<div class="ap-ico' + (eligible ? ' ok' : '') + '">' + ic(eligible ? 'check-line' : 'bar-chart-line') + '</div>' +
+      '<div><h4>Analysis Progress</h4><p>' + msg + '</p></div></div>' +
+      (eligible ? '<button class="btn btn-default btn-sm ap-run" id="run-analysis" type="button"' + (state.generating ? ' disabled' : '') + '>' +
+        (state.generating ? ic('loader-4-line', 'spin') + '<span>Analyzing...</span>' : ic('brain-line') + '<span>Run Analysis</span>') + '</button>' : '') +
+      '</div>' +
+      '<div class="ap-bar"><div class="ap-bar-row"><span class="a">' + (eligible ? 'Ready for analysis!' : count + ' out of 3') + '</span>' +
+      (eligible ? '' : '<span class="b">' + remaining + ' more needed</span>') + '</div>' +
+      '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><div style="transform:translateX(-' + (100 - pct) + '%)"></div></div></div>' +
+      (eligible ? '<div class="ap-note"><div class="ap-note-in">' + ic('lightbulb-line') + '<p>Your analysis will review ' + Math.min(count, 10) + ' recent entries for patterns and insights.</p></div></div>' : '') +
+      '</div>' +
+      note('FR-4.d: while generating, the control is disabled and the app-wide loading overlay shows, as today. When saved, the analysis opens; today a notice appears and the person stays on this list.') +
+      '</div>' +
+      '<div class="ins-list"><div class="ins-list-head"><h3>Your Analyses</h3><span>' + n + ' analys' + (n === 1 ? 'is' : 'es') + '</span></div>' +
+      note('FR-4.j: each card shows the summary and saved date without the body preview. Q6: the favorite heart is removed.') +
+      '<div class="ins-cards">' +
+      data.analyses.map(function (a) {
+        return '<div class="card acard" data-analysis="' + a.id + '" role="button" tabindex="0"><div class="acard-in">' +
+          '<div class="acard-head"><h3>' + esc(a.summary) + '</h3></div>' +
+          '<div class="acard-foot"><div class="acard-date">' + ic('time-line') + '<span>' + fmtShort(a.date) + '</span></div>' +
+          '<div class="acard-more"><span>Read more</span>' + ic('arrow-right-line') + '</div></div></div></div>';
+      }).join('') +
+      '</div></div></section>', 'insights', true);
+  }
+
+  function detailHtml(a) {
+    return layout('<section class="page detail"><div class="detail-in">' +
+      '<div class="detail-bar"><button class="btn btn-ghost detail-back" id="detail-back" type="button" aria-label="Back to analyses">' + ic('arrow-left-line') + '</button></div>' +
+      note('Q6: the favorite heart at the top right is removed.') +
+      '<div class="detail-body">' +
+      '<div><h1>' + esc(a.summary) + '</h1><div class="detail-date">' + ic('time-line') + '<span>' + fmtShort(a.date) + '</span></div></div>' +
+      '<div class="detail-sec"><h2>' + ic('lightbulb-line') + 'Key Insights</h2><ul>' +
+      a.points.map(function (p) { return '<li><div class="dot"></div><span>' + esc(p) + '</span></li>'; }).join('') +
+      '</ul></div>' +
+      '<div class="detail-sec detail-prose">' + a.body.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' +
+      '</div></div></section>', 'insights', true);
+  }
+
+  function profileHtml() {
+    return layout('<section class="settings">' +
+      '<div class="set-top"><div class="set-top-in">' +
+      '<button class="set-back" id="set-back" type="button" aria-label="Go back to home page">' + ic('arrow-left-s-line') + '</button>' +
+      '<div class="set-brand">' + LOGO + '<h1>Settings</h1></div></div></div>' +
+      '<div class="set-main">' +
+      '<div class="card" role="region" aria-labelledby="profile-heading"><div class="set-card-in">' +
+      '<h2 id="profile-heading">Profile Information</h2>' +
+      '<div><span class="set-label">Email</span>' +
+      '<div class="set-email" id="email-display">' + EMAIL + '</div>' +
+      '<p class="set-help">Your email is provided by your login provider and cannot be changed here.</p></div>' +
+      '</div></div>' +
+      note('FR-6.c: the editable Name field and the Save Changes button are removed. FR-6.a: the email is the Google account\'s.') +
+      '<div class="card" role="region" aria-labelledby="account-actions-heading"><div class="set-card-in">' +
+      '<h2 id="account-actions-heading">Account Actions</h2>' +
+      '<button class="btn btn-outline set-logout" id="logout" type="button">' + ic('logout-box-line') + '<span>Log Out</span></button>' +
+      '<p class="set-logout-help">This will end your current session and redirect you to the login page</p>' +
+      '</div></div>' +
+      '</div></section>', 'profile', true);
+  }
+
+  /* ---------- Navigation and behavior ---------- */
+  function showLoading(on) { $('loading').hidden = !on; }
+  function toast(title, desc) {
+    var el = document.createElement('div');
+    el.className = 'toast'; el.setAttribute('role', 'status');
+    el.innerHTML = '<div class="t-body"><div class="t-title">' + esc(title) + '</div><div class="t-desc">' + esc(desc) + '</div></div>' +
+      '<button class="t-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>';
+    $('toasts').innerHTML = ''; $('toasts').appendChild(el);
+    var gone = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+    el.querySelector('.t-close').addEventListener('click', gone);
+    setTimeout(gone, 5000);
+  }
+
+  function go(screen, id) {
+    state.screen = screen;
+    if (screen === 'conv') state.convId = id;
+    if (screen === 'detail') state.detailId = id;
+    render();
+    window.scrollTo(0, 0);
+  }
+  /* Feed and Today open a conversation through the 300 ms loading overlay, as today's code does. */
+  function openConv(id) {
+    showLoading(true);
+    setTimeout(function () { showLoading(false); go('conv', id); }, 300);
+  }
+
+  function on(id, ev, fn) { var el = $(id); if (el) el.addEventListener(ev, fn); }
+  function clickable(sel, fn) {
+    Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) {
+      el.addEventListener('click', function () { fn(el); });
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') fn(el); });
+    });
+  }
+
+  function bindInput(drop) {
+    on('chat-end-feed', 'click', function () { go('feed'); });
+    var ta = $('chat-ta'), send = $('chat-send'), form = $('chat-form');
+    if (!ta) return;
+    send.disabled = !!drop.typing;
+    function submit() {
+      var text = ta.value.trim();
+      if (!text || drop.typing || text.length > 2000) return;
+      drop.msgs.push({ u: true, t: text });
+      ta.value = ''; ta.style.height = 'auto'; send.hidden = true; send.disabled = true;
+      var n = used(drop) + 1;
+      coachReply(drop, drop.script[n] || GENERIC[n]);
+    }
+    ta.addEventListener('input', function () {
+      ta.style.height = 'auto';
+      ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+      send.hidden = !ta.value.trim();
+    });
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+    form.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
+  }
+
+  function requestAnalysis(hold) {
+    if (state.generating || unanalyzed().length < 3) return;
+    state.generating = true;
+    render(); showLoading(true);
+    if (hold) return;
+    later(function () {
+      unanalyzed().slice(0, 10).forEach(function (d) { d.analyzed = true; });
+      data.analyses.unshift(NEW_ANALYSIS);
+      state.generating = false; showLoading(false);
+      go('detail', NEW_ANALYSIS.id);
+    }, 2600);
+  }
+
+  function render() {
+    var s = state.screen, html;
+    if (s === 'signin') html = signinHtml();
+    else if (s === 'today') html = todayHtml();
+    else if (s === 'conv') html = convHtml(getDrop(state.convId));
+    else if (s === 'feed') html = feedHtml();
+    else if (s === 'insights') html = insightsHtml();
+    else if (s === 'detail') html = detailHtml(data.analyses.filter(function (a) { return a.id === state.detailId; })[0]);
+    else html = profileHtml();
+    $('app').innerHTML = html;
+
+    clickable('[data-nav]', function (el) { go(el.getAttribute('data-nav')); });
+    on('signin-btn', 'click', function () { go('today'); });
+
+    on('drop-form', 'submit', function (e) {
+      e.preventDefault();
+      var text = $('drop-text').value.trim();
+      if (!text || text.length > 5000) return;
+      var drop = addTodayDrop(text, false);
+      toast('Reflection Saved', 'Your daily reflection has been saved.');
+      showLoading(true);
+      setTimeout(function () {
+        showLoading(false);
+        go('conv', drop.id);
+        coachReply(drop, TODAY_OPENING);
+      }, 300);
+    });
+    on('done-feed', 'click', function () { go('feed'); });
+    on('done-chat', 'click', function () { go('conv', data.drops[0].id); });
+
+    if (s === 'conv') {
+      var drop = getDrop(state.convId);
+      on('chat-back', 'click', function () { go('today'); });
+      on('chat-feed', 'click', function () { go('feed'); });
+      on('chat-scroll', 'click', function () { var b = $('chat-messages'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' }); });
+      bindInput(drop);
+      var box = $('chat-messages'); box.scrollTop = box.scrollHeight;
+    }
+    clickable('[data-drop]', function (el) { openConv(el.getAttribute('data-drop')); });
+    on('run-analysis', 'click', function () { requestAnalysis(false); });
+    clickable('[data-analysis]', function (el) { go('detail', el.getAttribute('data-analysis')); });
+    on('detail-back', 'click', function () { go('insights'); });
+    on('set-back', 'click', function () { go('today'); });
+    on('logout', 'click', function () { go('signin'); });
+  }
+
+  /* ---------- Prototype chrome ---------- */
+  function jump(key) {
+    finishPending();
+    data = makeData();
+    state.generating = false; showLoading(false); $('toasts').innerHTML = '';
+    var boundary;
+    if (key === 'signin') return go('signin');
+    if (key === 'today') return go('today');
+    if (key === 'conv') { var d = addTodayDrop(SAMPLE_DROP, false); go('conv', d.id); return coachReply(d, TODAY_OPENING); }
+    addTodayDrop(SAMPLE_DROP, true);
+    if (key === 'warn') {
+      boundary = getDrop('d1210');
+      boundary.msgs = boundary.msgs.slice(0, 13);
+      boundary.script = { 7: BOUNDARY_EXCHANGES[6][1] };
+      return go('conv', 'd1210');
+    }
+    if (key === 'closed') return go('conv', 'd1210');
+    if (key === 'done') return go('today');
+    if (key === 'feed') return go('feed');
+    if (key === 'insights') return go('insights');
+    if (key === 'generating') { state.screen = 'insights'; window.scrollTo(0, 0); return requestAnalysis(true); }
+    if (key === 'detail') return go('detail', 'a2');
+    return go('profile');
+  }
+  $('proto-toggle').addEventListener('click', function () {
+    var p = $('proto-panel'); p.hidden = !p.hidden;
+    this.setAttribute('aria-expanded', String(!p.hidden));
+  });
+  $('proto-jump').addEventListener('change', function () { jump(this.value); });
+  $('proto-notes').addEventListener('change', function () { document.body.classList.toggle('notes-on', this.checked); });
+
+  render();
+})();
+</script>
+</body>
+</html>

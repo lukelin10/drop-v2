@@ -13,7 +13,7 @@ People who want to reflect regularly but face a blank page get one question, a c
 Drop runs only on Replit and only in a browser, with its limits enforced only on screen.
 This plan rebuilds it as one Next.js app on Vercel with Supabase for the database and sign-in, following the approved PRD, and shaped so a native Expo app can later use the same API and rules.
 
-**Implications:** Replit sign-in is replaced by Google sign-in.
+**Implications:** Replit sign-in is replaced by Google sign-in, and the app gets a new visual design.
 Existing accounts and journal entries are not carried over; the question list is.
 The display name and analysis favorites are removed.
 The Replit deployment is shut down after cutover.
@@ -86,7 +86,7 @@ Verified against the tree on 2026-12-12:
 - `packages/api-client` is a typed fetch client over those schemas that takes a token provider. The web UI uses it; Expo will too.
 - Data access is Drizzle against Supabase Postgres, server-only, with every multi-statement write in a transaction. Row Level Security is enabled on all tables with no policies for the public roles.
 - Supabase Auth owns identity with Google as the only provider. There is no profiles table; rows reference the auth user id, and the email comes from the session.
-- The existing shadcn/Tailwind screens are ported, not redesigned. Routing moves from wouter to the Next router.
+- The screens are built new from a design system designed from the PRD (Q7); no old screen code is carried over.
 - Old code is deleted at the end, not kept alongside.
 
 **Alternatives that lost**
@@ -261,12 +261,9 @@ The two metric queries are whole-table reports run by hand and are not index-gat
 - `server/services/anthropic.ts` - coach system prompt to port per R12.
 - `server/services/analysisLLM.ts`, `server/services/analysisService.ts` - analysis prompt and parsing to port; guards and retries replaced by R14, R18.
 - `server/replitAuth.ts`, `server/db.ts`, `server/index.ts`, `server/vite.ts` - deleted, replaced by Supabase Auth and Next.js.
-- `client/src/pages/*.tsx`, `client/src/components/*.tsx`, `client/src/components/ui/*` - screens and shadcn components to port.
-- `client/src/components/DailyDropSuccess.tsx` - the done state; its "Continue Chat" target is fixed to the latest drop's conversation.
-- `client/src/components/Header.tsx` - log-out button and inert notification, search and add icons are removed.
-- `client/src/pages/Settings.tsx` - becomes Profile: email and sign out only.
+- `client/src/pages/*.tsx`, `client/src/components/*.tsx` - today's screens; reference for behavior only, not ported (Q7).
 - `client/src/hooks/*.ts`, `client/src/lib/queryClient.ts` - replaced by `packages/api-client` hooks; rules move to `packages/core`.
-- `client/src/index.css`, `tailwind.config.ts`, `style-guide.md`, `components.json` - design tokens to carry over.
+- `docs/design/` - the design system and approved prototype Phase 5 builds from (Q7); `docs/design/prototypes/core-product.html` is today's design, kept as reference.
 - `tests/`, `jest.config*.ts`, `tsconfig.test.json`, `lib/`, `types/`, `migrations/`, `scripts/`, `.replit`, `replit.md`, `.cursor/`, `attached_assets/`, `generated-icon.png`, `vite.config.ts`, `drizzle.config.ts` - deleted in Phase 7.
 - `.github/workflows/integration-tests.yml` - replaced by the new CI workflow.
 - `tasks/*.md` - historical; keep `prd-eval-system.md`, delete the rest once the PRD supersedes them.
@@ -298,6 +295,8 @@ The two metric queries are whole-table reports run by hand and are not index-gat
   **Decision (2026-12-12, Luke):** no custom domain; the app runs on the Vercel default URL. No email is sent at launch, so Resend is not used.
 - **Q6:** Archive the Replit database before shutdown?
   **Decision (2026-12-12, Luke):** yes, one private `pg_dump`; the same access produces the question export (PRD Q5).
+- **Q7:** Port today's screens, or design new ones?
+  **Decision (2026-12-12, Luke):** design new ones from the PRD: a visual direction, a prototype of the PRD's flows iterated with Luke, then a design system in `docs/design/`. Phase 5 builds from that. The design work runs alongside Phases 0 to 4.
 
 ## Phases
 
@@ -352,10 +351,10 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 
 ### Phase 3 - Sign-in and session
 
-- [ ] Sign-in screen with Continue with Google through Supabase Auth, cookie sessions, callback route, landing on Today.
+- [ ] Unstyled sign-in screen (styled in Phase 5) with Continue with Google through Supabase Auth, cookie sessions, callback route, landing on Today.
 - [ ] `requireUser` (R1); session refresh in middleware; the origin check (R20); `GET /me`; `POST /session/sign-out`.
 - [ ] Route protection in one layout, with placeholder pages for Today and Profile.
-- [ ] Profile screen: email and sign out only.
+- [ ] Unstyled Profile screen: email and sign out only.
 - [ ] Test session helper and test seams (R22).
 
 **Validation gate**
@@ -420,9 +419,10 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 
 ### Phase 5 - Web UI
 
-- [ ] Port design tokens, the shadcn components in use, layout and bottom navigation (router links, no `window.location`); remove the header's log-out button and inert icons.
-- [ ] Port screens onto `packages/api-client` hooks: Today with done state, conversation, Feed, Insights list and detail, not-found.
-- [ ] Remove unused shadcn components and dependencies rather than porting them.
+Starts only when Luke has approved the prototype and the design system in `docs/design/` (Q7).
+
+- [ ] Build the design tokens, components, layout and navigation from `docs/design/`, using router links.
+- [ ] Build the screens from the approved prototype on `packages/api-client` hooks: sign-in, Today with done state, conversation, Feed, Insights list and detail, Profile, not-found.
 - [ ] Loading, empty, error and not-found states for every screen (C-7).
 - [ ] The stub model server and the e2e helpers that script it and set the test clock.
 
@@ -449,7 +449,7 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 - [ ] **U17** The document language is `en`, and no screen contains a language control.
 - [ ] **U18** e2e: signing out from Profile lands on sign-in, and opening Today, Feed, Insights, Profile, a conversation URL and an analysis URL afterwards each land on sign-in.
 - [ ] **M1** `pnpm metric:return` runs both checked-in queries against the database the e2e suite just wrote to and prints a number for each (the exact values are proven by B27).
-- [ ] Visual check at 390 px and 1280 px against `style-guide.md`; record the U1 path as a GIF for the PR.
+- [ ] Visual check at 390 px and 1280 px against the approved prototype and `docs/design/`; record the U1 path as a GIF for the PR.
 
 ### Phase 6 - Deploy and cut over
 
