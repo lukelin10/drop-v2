@@ -63,7 +63,7 @@ Verified against the tree on 2026-12-12:
 - `migrations/0000_initial.sql` does not match `shared/schema.ts`; the real schema is applied by `drizzle-kit push`.
 - `scripts/reset-questions-simple.js` refers to question ids of 398 and above; the repo holds only lists of 20 (`questionsList`) and 74 (`attached_assets/`), so the live list exists only in the Replit database.
 - API tests replace storage, auth and both LLM services with mocks (`tests/setup-server.ts`, `tests/api/*.test.ts`).
-- `README.md` is empty; `node_modules` is absent, so the existing suite was not run for this plan and its pass state is unknown.
+- `README.md` holds only a title; `node_modules` is absent, so the existing suite was not run for this plan and its pass state is unknown.
 
 ## Solution
 
@@ -96,7 +96,7 @@ Verified against the tree on 2026-12-12:
 - Server Actions as the web data path: the native app cannot call them, giving two code paths for one operation.
 - Email-code sign-in: Supabase's built-in email delivers only to project members, and Resend needs a verified domain Drop does not have.
 - WorkOS hosted sign-in: works without a domain, but adds a vendor and still needs a Google client for Google sign-in.
-- A session-level advisory lock for analysis: replaced by a stored generating state, which a second device must be able to read anyway.
+- An advisory lock as the analysis guard: replaced by a stored generating state, which a second device must be able to read anyway.
 
 **Before**
 
@@ -149,6 +149,7 @@ erDiagram
     text text
     date local_date
     uuid idempotency_key
+    uuid reply_claim_token
     timestamptz reply_claimed_at
     timestamptz created_at
   }
@@ -159,6 +160,7 @@ erDiagram
     int reply_to FK
     text text
     date local_date
+    uuid reply_claim_token
     timestamptz reply_claimed_at
     timestamptz created_at
   }
@@ -174,8 +176,13 @@ erDiagram
     timestamptz saved_at
   }
   ANALYSIS_DROPS {
-    int analysis_id PK
     int drop_id PK
+    int analysis_id FK
+  }
+  RATE_LIMITS {
+    uuid user_id PK
+    timestamptz window_start PK
+    int count
   }
 ```
 
@@ -183,39 +190,60 @@ erDiagram
 
 | # | Rule | PRD |
 |---|---|---|
-| R1 | Every `/api/v1` route except `GET /health` requires a valid Supabase session by cookie or bearer token; otherwise 401. | FR-5.a, C-6 |
-| R2 | A person reads and writes only their own rows; another person's id returns the same 404 as a nonexistent one. | C-1 |
-| R3 | Each request carries the device's IANA time zone in an `X-Time-Zone` header. The server derives the date from its own clock in that zone; a missing or invalid zone is 400. No client-supplied date is read. | FR-1.b |
+| R1 | Every `/api/v1` route except `GET /health` requires a valid Supabase session by cookie or bearer token, verified with the Supabase Auth server on every request, never by decoding the token locally; otherwise 401. Sign-out revokes the session server-side. | FR-5.a, FR-6.b, C-6 |
+| R2 | A person reads and writes only their own rows; another person's id returns the same 404 as a nonexistent one, before any other check. | C-1 |
+| R3 | Routes that derive a date read the device's IANA time zone from an `X-Time-Zone` header and compute the date from the server clock in that zone; a missing or invalid zone is 400. No client-supplied date is read. | FR-1.b |
 | R4 | A drop, a message and an analysis each store the date derived for the request that created them (`local_date`); that stored date is what is shown and measured. | FR-1.b |
 | R5 | Question for a date = active questions ordered by `position`, index `(days since RELEASE_DATE) mod n`, counting backwards for earlier dates. Pure function; reading it writes nothing. | FR-1.c |
-| R6 | A drop is accepted only when the derived date is after the person's latest drop date. Unique index on `(user_id, local_date)`. Creates carry an idempotency key; a repeat returns the same drop. | FR-1.h, FR-1.i, FR-1.j |
-| R7 | Message role is set by the server. A coach message stores `reply_to` (the person message it answers; null for the opening reply). Unique indexes allow one reply per message and one opening reply per drop. | FR-2.k, FR-2.o |
-| R8 | Exchanges used = person messages that have a saved reply. Limit 7; the constant lives in `packages/core`. | FR-2.e, FR-2.g |
-| R9 | A reply attempt claims its target (the person message, or the drop for the opening reply) by setting `reply_claimed_at` atomically when it is null or older than 2 minutes. The reply is saved only if the claim is still the attempt's own. While a target has no saved reply, new messages are refused with 409. | FR-2.k, FR-2.l, FR-2.m |
-| R10 | The server streams the reply to the client and keeps reading the model stream to completion if the client disconnects, then saves the whole reply. A failed or aborted attempt saves nothing. | FR-2.c, FR-2.l |
-| R11 | Every coach request contains the question, the drop and all earlier saved messages. The request for exchange 6 adds the one-message-left instruction; for exchange 7 the close-and-summarize instruction. The old self-tally sentence is removed from the prompt. | FR-2.d, FR-2.h |
-| R12 | A drop is unanalyzed when it has no `analysis_drops` row. A request needs 3; it selects the 10 most recent and snapshots their conversations at request start. | FR-4.a to FR-4.c |
-| R13 | A request inserts an `analyses` row with status `generating`; a unique partial index allows one generating row per person. On success the row becomes `saved` and its `analysis_drops` rows are written in the same transaction. A row generating for over 5 minutes reads as failed, and its late result is discarded. Failed rows are not listed. | FR-4.d to FR-4.i |
-| R14 | Generation continues after the client disconnects, using the platform's background-completion mechanism within the function time limit. | FR-4.i |
-| R15 | Caps: drop 5,000 characters, message 2,000; over-cap is 400. Per person, 30 coach or analysis requests per hour; beyond is 429. Transient model errors are retried twice inside the attempt's time limit. | FR-1.e, FR-2.i |
-| R16 | Storage errors propagate as 5xx; no read returns an empty result on failure. Logs never contain journal, message or analysis text. No analytics client is added. | C-2, C-7 |
-| R17 | Required environment variables are validated at boot by one schema; a missing one fails loudly. No fallback secrets. | |
-| R18 | Tests get sessions from the local Supabase admin API through a helper that lives only under test directories. The app has no sign-in path other than Google. | FR-5.b |
-| R19 | Coach and analysis use `claude-sonnet-5-5`, set in one config value. | |
+| R6 | Drop create runs in one transaction holding a per-person advisory transaction lock. It first looks up the `Idempotency-Key` header value, unique on `(user_id, idempotency_key)`, and returns the existing drop on a hit. It accepts only when the derived date is after the person's latest drop date. Unique index on `(user_id, local_date)`. | FR-1.h, FR-1.i, FR-1.j |
+| R7 | Drop create carries the `question_id` the person was shown; if it is not the derived date's question the response is 409 `day_changed` and nothing is saved. | FR-1.k |
+| R8 | Message role is set by the server. A coach message stores `reply_to` (the person message it answers; null for the opening reply). Two partial unique indexes: `(reply_to) where reply_to is not null`, and `(drop_id) where role = 'coach' and reply_to is null`. | FR-2.k, FR-2.o |
+| R9 | Exchanges used = person messages that have a saved reply. Limit 7; the constant lives in `packages/core`. Message create locks the drop row (`for update`) while it checks the limit and the pending state. | FR-2.e, FR-2.g |
+| R10 | A reply attempt claims its target (the person message, or the drop for the opening reply) in one `update ... returning` that sets a fresh `reply_claim_token` and `reply_claimed_at` when the claim is empty or older than 2 minutes. The reply is saved only while the token is still the attempt's own and under 2 minutes old. A failed or aborted attempt clears its own claim. While a target has no saved reply, new messages are refused. | FR-2.k, FR-2.l, FR-2.m |
+| R11 | The server streams the reply and keeps reading the model stream to completion if the client disconnects, then saves the whole reply. A failed or aborted attempt saves nothing. No database transaction is held across a model call. | FR-2.c, FR-2.l |
+| R12 | Every coach request contains the question, the drop and all earlier saved messages. The request for exchange 6 adds the one-message-left instruction; for exchange 7 the close-and-summarize instruction. The old self-tally sentence is removed from the prompt. | FR-2.d, FR-2.h |
+| R13 | A drop is unanalyzed when it has no `analysis_drops` row; `drop_id` is that table's primary key, so a drop joins at most one analysis. A request needs 3; it selects the 10 most recent and snapshots their conversations at request start. | FR-4.a to FR-4.c |
+| R14 | `analyses.status` is `generating`, `saved` or `failed`. A request, in one transaction, marks the person's generating rows older than 5 minutes as failed, then inserts a generating row; `unique (user_id) where status = 'generating'` refuses a second. Save is one transaction: `update ... where id = ? and status = 'generating'` within 5 minutes, plus the `analysis_drops` rows; zero rows updated means discard. A failure marks the row failed. Only saved rows are listed. | FR-4.d to FR-4.i |
+| R15 | Replies and analyses finish after the client disconnects, using the platform's background-completion call and an explicit maximum duration on both routes (names and limits checked against current Vercel and Next.js documentation in Phase 1). | FR-2.l, FR-4.i |
+| R16 | Every time comparison in R10 and R14 uses the application clock passed as a query parameter, never the database's `now()`. | |
+| R17 | Caps: drop 5,000 characters, message 2,000; over-cap is 400. | FR-1.e, FR-2.i |
+| R18 | Cost limits: per person, 30 coach or analysis attempts per hour, counted in `rate_limits` by one upsert before the model call, failed and retried attempts included; beyond is 429. A global daily cap returns 503. Each model call sets an output-token limit. Transient model errors are retried twice inside the attempt's time limit. | |
+| R19 | Storage errors propagate as 5xx; no read returns an empty result on failure. Logs and error bodies never contain journal, message or analysis text, on success or failure paths. No analytics client is added. | C-2, C-7 |
+| R20 | Cookie-authenticated non-GET requests need an `Origin` equal to the app origin, else 403. Bearer requests are exempt. | |
+| R21 | Errors are JSON with a `code` from one enum in `packages/core` (`day_changed`, `already_dropped`, `limit_reached`, `reply_pending`, `not_enough_drops`, `analysis_in_progress`, `rate_limited`, and so on); clients branch on the code, not the status. A stream sends `delta` events, then one `saved` or `error` event. | |
+| R22 | Test seams exist only outside production: a model base-URL override pointing at a local stub server, and an `X-Test-Now` header that sets the application clock. Both are ignored when `NODE_ENV=production`. Sessions for tests come from the local Supabase admin API through a helper that lives only under test directories. | |
+| R23 | Required environment variables are validated at boot by one schema; a missing one fails loudly. No fallback secrets. The runtime uses the pooled database URL and migrations the direct one. The service-role key is never in `.env.example` or Vercel. | |
+| R24 | Google is the only sign-in: the hosted Auth project has email, phone and anonymous sign-in disabled. | FR-5.b |
+| R25 | Coach and analysis use `claude-sonnet-5-5`, set in one config value. | |
+| R26 | Lists are bounded: the feed pages by `local_date` (30 per page, the UI loads further pages on scroll) with question text joined in the same query; the analysis list selects date and summary only; the 10 conversations for an analysis load in one query. | FR-3.a, FR-4.j |
+| R27 | Schema constraints: `not null` throughout except the columns the rules leave empty; `check` on `role` and `status` values; a person message has no `reply_to`; `unique (position)` on questions; deleting an auth user cascades to their drops and analyses, and from those to messages and `analysis_drops`. | |
+
+**Read paths and their indexes**
+
+| Query | Index |
+|---|---|
+| Today, latest drop date, feed page, cohort metric | unique `drops (user_id, local_date)` |
+| Idempotency lookup | unique `drops (user_id, idempotency_key)` |
+| Conversation, exchanges used, pending check | `messages (drop_id, id)` and the two partial unique indexes in R8 |
+| Unanalyzed drops | `analysis_drops` primary key `(drop_id)` |
+| Drops of an analysis | `analysis_drops (analysis_id)` |
+| Analysis list, analysis metric | `analyses (user_id, saved_at desc) where status = 'saved'` |
+| Generating row | unique `analyses (user_id) where status = 'generating'` |
+| Rate limit | `rate_limits` primary key |
 
 **API surface (`/api/v1`)**
 
 | Method and path | Purpose |
 |---|---|
-| `GET /health` | Liveness, no auth, no data |
+| `GET /health` | Liveness, no auth, no data, no time zone |
 | `GET /me` | Signed-in email |
 | `POST /session/sign-out` | Revoke the session |
 | `GET /today` | Today's date, question, and whether the person can write or is done (with the latest drop id) |
-| `GET /drops`, `POST /drops`, `GET /drops/:id` | Feed, create, read with messages, exchanges used and pending state |
+| `GET /drops`, `POST /drops`, `GET /drops/:id` | Feed page; create (body: text, question id; header: `Idempotency-Key`); read with messages, exchanges used and pending state |
 | `POST /drops/:id/reply` | Stream the opening reply, or retry the pending reply |
 | `POST /drops/:id/messages` | Save a message and stream its reply |
 | `GET /analyses`, `POST /analyses`, `GET /analyses/:id` | List saved, request, read |
-| `GET /analyses/status` | Unanalyzed count, threshold, and any generating or just-failed request |
+| `GET /analyses/status` | Unanalyzed count, threshold, any generating request, and whether the latest request failed |
 
 ## Relevant files
 
@@ -224,9 +252,9 @@ erDiagram
 - `docs/prd/core-product.md` - the product contract; every FR and C id is covered below.
 - `shared/schema.ts` - current Drizzle schema; source for the new schema.
 - `server/routes.ts` - current endpoints and ownership checks.
-- `server/DatabaseStorage.ts` - current queries, daily-question and eligibility logic replaced by R5, R6, R12.
-- `server/services/anthropic.ts` - coach system prompt to port per R11.
-- `server/services/analysisLLM.ts`, `server/services/analysisService.ts` - analysis prompt and parsing to port; guards and retries replaced by R13, R15.
+- `server/DatabaseStorage.ts` - current queries, daily-question and eligibility logic replaced by R5, R6, R13.
+- `server/services/anthropic.ts` - coach system prompt to port per R12.
+- `server/services/analysisLLM.ts`, `server/services/analysisService.ts` - analysis prompt and parsing to port; guards and retries replaced by R14, R18.
 - `server/replitAuth.ts`, `server/db.ts`, `server/index.ts`, `server/vite.ts` - deleted, replaced by Supabase Auth and Next.js.
 - `client/src/pages/*.tsx`, `client/src/components/*.tsx`, `client/src/components/ui/*` - screens and shadcn components to port.
 - `client/src/components/DailyDropSuccess.tsx` - the done state; its "Continue Chat" target is fixed to the latest drop's conversation.
@@ -246,7 +274,8 @@ erDiagram
 - `supabase/` - `config.toml`, SQL migrations (schema, RLS), the exported question seed, and `queries/` holding the two metric queries.
 - `e2e/` - Playwright specs against the running app and local Supabase.
 - `README.md`, `AGENTS.md` - setup, commands, environment variables, deploy notes.
-- `.env.example` - every variable R17 validates, including `RELEASE_DATE`.
+- `.env.example` - every variable R23 validates, including `RELEASE_DATE`.
+- `e2e/stub-model/` - the local stub model server the e2e suite scripts (R22).
 
 ## Questionables
 
@@ -272,8 +301,10 @@ Phase 5 screens are independent of each other and could run in parallel once Pha
 
 ### Phase 0 - Accounts, credentials and export (human)
 
-- [ ] Create the Supabase project and the Vercel project; link the repo.
-- [ ] Create the Google OAuth client; enable Google in Supabase Auth with the Vercel URL as site and redirect URL.
+- [ ] Create two Supabase projects (production and preview, so Preview deployments never touch real journals) and the Vercel project; link the repo.
+- [ ] Create the Google OAuth client with the Supabase callback URL; enable Google in both Auth projects with the Vercel production URL, the Preview URL pattern and `http://localhost:3000` as allowed redirects.
+- [ ] In both Auth projects, disable email, phone and anonymous sign-in (R24).
+- [ ] Confirm the Vercel plan allows a function to run 5 minutes; if it does not, say so before Phase 4 so the plan is amended.
 - [ ] Provide an Anthropic API key for Preview and Production.
 - [ ] From Replit: take one private `pg_dump`, and export the active questions in id order to `supabase/seed/questions.sql`.
 - [ ] Put all values in Vercel environment variables and a local `.env.local`; never in the repo.
@@ -289,7 +320,8 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 
 - [ ] Create the pnpm workspace with `apps/web`, `packages/core`, `packages/api-client`, strict TypeScript, ESLint, Vitest, Playwright.
 - [ ] Add `supabase/` with local config; `pnpm db:start` runs local Supabase.
-- [ ] Add env validation (R17) and `GET /api/v1/health`.
+- [ ] Add env validation (R23) and `GET /api/v1/health`.
+- [ ] Check the current Vercel and Next.js documentation for the background-completion call and maximum-duration setting R15 needs, and the Supabase documentation for pooled connections with Drizzle; record the exact names in `AGENTS.md`.
 - [ ] Add the CI workflow: install, typecheck, lint, unit, integration against local Supabase, e2e, build.
 - [ ] Lint rule: `packages/core` and `packages/api-client` may not import `react-dom`, `next`, `node:*` or `apps/*`.
 
@@ -302,7 +334,7 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 
 ### Phase 2 - Schema and data layer
 
-- [ ] Write SQL migrations for the "Schema after" diagram with the unique indexes in R6, R7 and R13, plus `drops (user_id, local_date desc)`, `messages (drop_id, created_at)`, `analyses (user_id, saved_at desc)`.
+- [ ] Write SQL migrations for the "Schema after" diagram with every index in the read-path table and every constraint in R27.
 - [ ] Enable RLS on every table with no policies for `anon` or `authenticated`.
 - [ ] Seed `questions` with `position` from the export (fixture list until it lands).
 - [ ] Define the Drizzle schema to match and the server-only repository functions, each scoped by user id.
@@ -310,70 +342,72 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 **Validation gate**
 
 - [ ] `pnpm db:reset` applies all migrations and seed from empty with no error.
-- [ ] A Supabase client using the anon key, and one using a signed-in person's key, read zero rows from every table. Mutant: disable RLS on `drops`; the test must fail.
-- [ ] Drizzle schema matches the migrated database (`drizzle-kit` check reports no diff).
+- [ ] With a row seeded in every table, a Supabase client using the anon key, and one using a signed-in person's key, read zero rows and fail to insert, update and delete in each; a catalog query shows row security enabled on every public table. Mutant: disable RLS on `drops`; the test must fail.
+- [ ] Generating migrations from the Drizzle schema against the migrated database emits nothing.
 
 ### Phase 3 - Sign-in and session
 
 - [ ] Sign-in screen with Continue with Google through Supabase Auth, cookie sessions, callback route, landing on Today.
-- [ ] `requireUser` (R1); `GET /me`; `POST /session/sign-out`.
-- [ ] Route protection for every screen.
+- [ ] `requireUser` (R1); session refresh in middleware; the origin check (R20); `GET /me`; `POST /session/sign-out`.
+- [ ] Route protection in one layout, with placeholder pages for Today and Profile.
 - [ ] Profile screen: email and sign out only.
-- [ ] Test session helper (R18).
+- [ ] Test session helper and test seams (R22).
 
 **Validation gate**
 
-- [ ] **A1** e2e: a signed-out browser opening Today, Feed, Insights, Profile, a conversation URL and an analysis URL lands on sign-in each time and the page contains no seeded journal text. Mutant: remove route protection from one screen; the test must fail.
-- [ ] **A2** e2e: the sign-in callback completed with a valid session lands on Today.
-- [ ] **A3** A brand-new identity's first signed-in request succeeds with an empty feed and no extra step or screen.
+- [ ] **A2** e2e: a browser holding a helper-created session that opens sign-in lands on Today.
 - [ ] **A4** e2e: the sign-in callback given a cancelled or failed Google response lands on sign-in with the did-not-complete message and no session.
-- [ ] **A5** e2e: a signed-in browser context reloaded from saved storage state is still signed in.
-- [ ] **A6** One table-driven test: every `/api/v1` route except health returns 401 with no credentials, an expired token and a malformed token. Mutant: remove `requireUser` from one handler; the test must fail.
+- [ ] **A5** e2e: a signed-in browser context reloaded from saved storage state is still signed in, including after the clock passes the access token's expiry.
+- [ ] **A6** One table-driven test: every `/api/v1` route in the route table except health returns 401 with no credentials, an expired token and a malformed token; re-run at the end of Phase 4 over the full table. Mutant: remove `requireUser` from one handler; the test must fail.
 - [ ] **A7** e2e: Profile shows the signed-in account's email and contains no input, select or textarea.
-- [ ] **A8** After sign-out the old cookie and the old bearer token both get 401, and every app URL lands on sign-in. Mutant: skip session revocation; the test must fail.
-- [ ] **A9** A production build contains no test sign-in path: the test-session helper is absent from the build output and its route returns 404. Mutant: import the helper from app code; the check must fail.
+- [ ] **A8** After sign-out the old cookie and the old bearer token both get 401. Mutants: skip session revocation; verify the token locally instead of with the Auth server; the test must fail under each.
+- [ ] **A9** A production build contains no test sign-in path: the test-session helper is absent from the build output, and with `NODE_ENV=production` the test seams (R22) are inert: the model base URL override and the test-clock header are ignored. Mutants: import the helper from app code; honor the clock header in production; the check must fail under each.
+- [ ] **A10** A cookie-authenticated non-GET request with a missing or foreign `Origin` returns 403 and changes nothing; the same request with a bearer token and no cookie succeeds. Mutant: remove the origin check; the test must fail.
 
 ### Phase 4 - API and rules
 
-- [ ] `packages/core`: zod schemas for every request and response, R3 to R5 date and question functions, R8 exchange counting, R12 selection.
-- [ ] Implement the API surface table over the Phase 2 repositories, with an injectable clock.
-- [ ] Coach service: port the system prompt per R11, stream per R10, claim and save per R9.
-- [ ] Analysis service: port the prompt and parsing; implement R12 to R14.
-- [ ] Caps, rate limit, error handling and logging (R15, R16).
+- [ ] `packages/core`: zod schemas for every request and response, R3 to R5 date and question functions, R9 exchange counting, R13 selection, the R21 error codes and stream events.
+- [ ] Implement the API surface table over the Phase 2 repositories, with the application clock injected everywhere (R16).
+- [ ] Coach service: port the system prompt per R12, claim and save per R10, stream and finish per R11 and R15.
+- [ ] Analysis service: port the prompt and parsing; implement R13 to R15.
+- [ ] Caps, cost limits, error handling and logging (R17 to R19).
 - [ ] `packages/api-client`: typed functions and Query hooks for every endpoint, including streamed sends; it attaches the time zone header.
-- [ ] Model client behind one module so tests inject a scripted stream.
+- [ ] Model client behind one module: integration tests inject a scripted stream in-process; e2e points it at the stub server (R22).
 - [ ] Check in the two metric queries and the `pnpm metric:return` script.
-- [ ] Confirm the Vercel plan's function time limit covers a 5 minute analysis and a 2 minute reply; if not, raise an Amendment before building R14.
 
 **Validation gate** (integration tests run handlers against local Supabase with a scripted model stream)
 
+- [ ] **A3** A brand-new identity's first signed-in request succeeds with an empty feed and no extra step or screen.
 - [ ] **B0** Every Phase 4 integration test authenticates with a bearer token and sends no cookie, and together they complete drop, conversation, feed, analysis and sign-out.
-- [ ] **B1** A person with no drops, and a person whose latest drop date is before the current date, each get today's question, today's date and can-write true.
+- [ ] **B1** A person with no drops, and a person whose latest drop date is before the current date, each get today's question, today's date and can-write true; a person whose current date is the same as, or before, their latest drop's date gets the done state with that drop's id.
 - [ ] **B2** With the clock fixed, `Pacific/Auckland` and `America/Los_Angeles` each resolve to their own calendar date; two people on the same date get the same question; a drop, a message and an analysis each keep the date of the request that created them when later read from another zone.
 - [ ] **B3** With release date R and a list of n questions: R shows question 1, R+1 question 2, R+n question 1, R-1 question n; none of these reads changes any row.
 - [ ] **B4** Drop text: empty and whitespace-only return 400 and store nothing; 5,001 characters returns 400 naming the limit; 5,000 is accepted. Mutant for each: remove the check; its case must fail.
 - [ ] **B5** A second drop for the same date returns 409, and two simultaneous creates yield one drop. Mutant: drop the unique index; the test must fail.
-- [ ] **B6** A date field supplied in the request body is ignored; a create whose zone-derived date is the same as, or earlier than, the latest drop's date returns 409. Mutant: remove the latest-date comparison; the earlier-date case must fail.
+- [ ] **B6** A date supplied in the request body is ignored; a create whose zone-derived date is the same as, or earlier than, the latest drop's date returns 409; two simultaneous creates from different zones yield one drop. Mutants: remove the latest-date comparison; remove the per-person lock; the matching case must fail.
+- [ ] **B6b** A create carrying the question shown before midnight, sent after the derived date has moved on, returns 409 `day_changed` and stores nothing. Mutant: remove the question precondition; the test must fail.
+- [ ] **B6c** A create repeated with the same `Idempotency-Key` returns the same drop and leaves one row, including when the first response was never delivered; person B sending person A's key gets their own result, never A's drop.
 - [ ] **B7** For the opening reply and each later reply, the scripted model receives the question, the drop and every earlier saved message of that conversation in order, and no text from a second seeded conversation. Mutant: leave the drop out of the context; the test must fail.
 - [ ] **B8** After the opening reply exchanges used is 0; it equals the count of person messages with a saved reply; the 7th exchange succeeds; an 8th message returns 409 and stores nothing. Mutant: remove the limit check; the test must fail.
 - [ ] **B9** The model request for exchange 6 contains the one-message-left instruction, for exchange 7 the close-and-summarize instruction, and for exchanges 1 to 5 neither.
 - [ ] **B10** Message text: empty, whitespace-only and 2,001 characters return 400; 2,000 is accepted. Mutant: remove the check; the test must fail.
-- [ ] **B11** A scripted model error returns an error status, leaves the person's message saved once and no coach message; three retries still leave one person message and each asks for a reply to it; exchanges used is unchanged until a reply is saved.
-- [ ] **B12** Two overlapping reply attempts for one message, and for one drop's opening reply, save exactly one coach reply. Mutant: remove the reply claim; the test must fail.
-- [ ] **B13** A stream aborted midway saves no coach message; a client disconnect mid-stream still ends with the whole reply saved; with the clock advanced past 2 minutes the attempt reads as failed and its late completion is discarded.
-- [ ] **B14** While a message or the drop has no saved reply, a new message returns 409, including from a second session. Mutant: remove the pending check; the test must fail.
+- [ ] **B11** A scripted model error ends the stream with an `error` event (or an error status when nothing was sent), leaves the person's message saved once and no coach message; three retries still leave one person message and each asks for a reply to it; exchanges used is unchanged until a reply is saved.
+- [ ] **B12** Two overlapping reply attempts for one message, and for one drop's opening reply, save exactly one coach reply. Mutants: remove the reply claim; drop each partial unique index in R7; the test must fail under each.
+- [ ] **B13** A stream aborted midway saves no coach message; a client disconnect mid-stream still ends with the whole reply saved; with the clock advanced past 2 minutes the attempt reads as failed, its late completion is discarded, and a retry is accepted at once after any failure.
+- [ ] **B14** While a message or the drop has no saved reply, a new message returns 409, including from a second session; two simultaneous messages on one conversation save one. Mutants: remove the pending check; remove the row lock; the matching case must fail.
 - [ ] **B15** With the clock advanced 3 days, a conversation with exchanges left accepts a message and gets a reply.
 - [ ] **B16** A message body carrying a role or from-user field is still saved as the person's message. Mutant: read the role from the body; the test must fail.
-- [ ] **B17** One table-driven test: person B gets 404 for person A's drop, conversation, reply request and analysis, with a body identical to a nonexistent id. Mutant: drop the user filter from one query; the test must fail.
+- [ ] **B17** One table-driven test: for every route in the route table that takes an id, person B gets a 404 identical to a nonexistent id, and B's writes to A's drop store nothing and make no model call even when A's own request would get 409. Mutant, applied per route: drop the user filter from that route's query; its case must fail.
 - [ ] **B18** With 2 unanalyzed drops the count reads 2 of 3 and a request returns 409; with 3 it is accepted; across two successive analyses no drop appears in both. Mutant: remove the threshold check; the test must fail.
 - [ ] **B19** With 12 unanalyzed drops the model request holds the 10 most recent, each with its question and conversation as at request start; a message and a drop added during generation are absent; afterwards the unanalyzed count is 3 (2 beyond the 10 plus the 1 created during generation).
 - [ ] **B20** Scripted outputs with no summary, no body, 2 key points and 6 key points each save nothing, return an error and leave the unanalyzed count unchanged; 3 and 5 key points are saved.
 - [ ] **B21** Two simultaneous analysis requests by one person yield one analysis and one 409. Mutant: drop the one-generating-per-person constraint; the test must fail.
-- [ ] **B22** A client disconnect during generation still ends with the analysis saved; a second session reads it as generating, then saved; with the clock advanced past 5 minutes it reads as failed, its late completion is discarded, and a new request is accepted.
-- [ ] **B23** Captured logs for a full drop, conversation and analysis flow contain none of the seeded drop, message or analysis strings, and the build bundles no analytics client. Mutant: log one response body; the test must fail.
-- [ ] **B24** Gates B4, B5, B6, B8, B10, B14, B16, B18 and B21 call the API directly with no UI in the loop.
-- [ ] **B25** Request 31 to a coach or analysis endpoint within an hour by one person returns 429. Mutant: remove the limiter; the test must fail.
-- [ ] **B26** `EXPLAIN` on the feed query, the conversation query and the analysis list shows the named index scans. Mutant: drop the index; the check must fail.
+- [ ] **B22** A client disconnect during generation still ends with the analysis saved; a second session reads it as generating, then saved; with the clock advanced past 5 minutes it reads as failed, its late completion is discarded, a new request is accepted, and the status then shows the request control.
+- [ ] **B23** Captured logs for a full drop, conversation and analysis flow and for a forced database failure and a forced model error, contain none of the seeded drop, message or analysis strings, as do the 5xx bodies; the build bundles no analytics client. Mutants: log one response body; log a caught error object; the test must fail under each.
+- [ ] **B24** Gates B4, B5, B6, B6b, B8, B10, B14, B16, B18 and B21 call the API directly with no UI in the loop.
+- [ ] **B25** Request 31 to a coach or analysis endpoint within an hour by one person returns 429, counting failed and retried attempts; a request past the global daily cap returns 503; each model call carries the configured output-token limit. Mutants: remove the limiter; keep the counter in module memory with modules reset between requests; the test must fail under each.
+- [ ] **B26** With at least 5,000 drops across 50 people seeded and `ANALYZE` run, `EXPLAIN (FORMAT JSON)` names the expected index for each query in the read-path table. Mutant, per query: drop its index; the check must fail.
+- [ ] **B27** A fixed seeded cohort gives the hand-computed 7-day return and return-after-first-analysis values exactly, grouped by week.
 
 ### Phase 5 - Web UI
 
@@ -381,39 +415,44 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 - [ ] Port screens onto `packages/api-client` hooks: Today with done state, conversation, Feed, Insights list and detail, not-found.
 - [ ] Remove unused shadcn components and dependencies rather than porting them.
 - [ ] Loading, empty, error and not-found states for every screen (C-7).
+- [ ] The stub model server and the e2e helpers that script it and set the test clock.
 
 **Validation gate**
 
-- [ ] **U1** e2e, fresh person: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply.
+- [ ] **A1** e2e: a signed-out browser opening Today, Feed, Insights, Profile, a conversation URL and an analysis URL lands on sign-in each time and the page contains no seeded journal text. Mutant: remove route protection from one screen; the test must fail.
+- [ ] **U1** e2e, fresh person and a returning person whose latest drop is on an earlier date: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply.
 - [ ] **U2** e2e: the counter reads n of 7 and rises only when a reply is saved; a conversation seeded at 7 shows the complete state and no place to write.
-- [ ] **U3** e2e: a person with a drop for the current date sees the done message, a link that opens their latest drop's conversation, a link to the Feed, and no place to write.
-- [ ] **U4** e2e: with the create request forced to fail, the text stays on screen and retrying creates exactly one drop.
+- [ ] **U3** e2e: a person with a drop for the current date, and one whose zone puts them on a date before their latest drop, each see the done message, a link that opens their latest drop's conversation, a link to the Feed, and no place to write.
+- [ ] **U4** e2e: with the create request forced to fail, the text stays on screen and retrying creates exactly one drop; the same holds when the server saved the drop but the response was dropped.
 - [ ] **U5** e2e: with the clock moved past midnight while writing, submitting saves nothing, the text stays, the day-changed message shows and the new date's question is displayed.
+- [ ] **U5b** e2e: submitting an empty drop keeps the question and the writing area on screen; a drop over 5,000 characters shows a message stating the limit.
 - [ ] **U6** e2e: a failed opening reply and a failed later reply each show an error and a retry control, and retry succeeds; reopening a conversation whose reply is in progress shows a waiting indicator and no place to write.
 - [ ] **U7** e2e: a conversation offers a way to Today and to the Feed, and the bottom navigation is visible.
 - [ ] **U8** e2e: the Feed lists the person's drops newest first, each with date, question and text.
 - [ ] **U9** e2e: opening a drop from the Feed shows its conversation, and one with exchanges left accepts a message.
 - [ ] **U10** e2e: a person with no drops sees the Feed's empty-state message and a link to Today.
 - [ ] **U11** e2e: a nonexistent conversation URL and another person's conversation URL show not-found with a link to the Feed; the same for an analysis URL with a link to the analysis list.
-- [ ] **U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry.
+- [ ] **U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry; a second browser context shows it generating; returning after a timed-out request shows the request control.
 - [ ] **U13** e2e: Insights lists analyses newest first, each with its saved date and summary; one opens in full and offers a way back to the list.
 - [ ] **U14** e2e: with no analyses, Insights shows the empty-state message with progress n of 3 and no request control under 3 drops, and the request control at 3.
-- [ ] **U15** e2e: with the data request forced to fail, Today, a conversation, the Feed, Insights and an analysis each show an error with a retry, not an empty, done or not-found state. Mutant: return an empty list on error; the test must fail.
+- [ ] **U15** e2e: with the data request forced to fail, Today, a conversation, the Feed, Insights, an analysis and Profile each show an error with a retry, not an empty, done or not-found state. Mutant: return an empty list on error; the test must fail.
 - [ ] **U16** e2e: at 390 px and at 1280 px wide, every screen's document scroll width is no greater than the viewport width.
 - [ ] **U17** The document language is `en`, and no screen contains a language control.
-- [ ] **M1** `pnpm metric:return` runs both checked-in queries against the database the e2e suite just wrote to and prints a percentage between 0 and 100 for each.
+- [ ] **M1** `pnpm metric:return` runs both checked-in queries against the database the e2e suite just wrote to and prints a number for each (the exact values are proven by B27).
 - [ ] Visual check at 390 px and 1280 px against `style-guide.md`; record the U1 path as a GIF for the PR.
 
 ### Phase 6 - Deploy and cut over
 
 - [ ] Apply migrations and the exported question seed to the hosted Supabase project; set `RELEASE_DATE`.
-- [ ] Deploy Preview, then Production on Vercel.
+- [ ] Deploy Preview against the preview Supabase project, then Production.
 - [ ] Run the production smoke.
 - [ ] Human: confirm the archive exists, then shut down the Replit deployment and delete its secrets.
 
 **Validation gate**
 
 - [ ] **P1** On the production URL, signing in with a real Google account completes and lands on Today (manual).
+- [ ] **P1b** A sign-up request to the hosted Auth server with the public key by email, phone or anonymously is refused.
+- [ ] **P1c** On a Preview deployment, a client that aborts mid-reply and mid-analysis still finds the whole reply and the analysis saved afterwards.
 - [ ] **P2** The hosted questions table matches the Replit export row for row, in export order.
 - [ ] **P3** On the production URL: create a drop, receive a real streamed coach reply, and with 3 drops create a real analysis.
 - [ ] **P4** `GET /api/v1/health` returns 200 on production, and the Vercel logs for the smoke contain no journal text.
@@ -422,7 +461,7 @@ Phase 6 cannot start before this gate passes. Until the export lands, tests use 
 
 ### Phase 7 - Remove the old app and document
 
-- [ ] Delete the old directories and files listed under Relevant files; remove now-unused dependencies.
+- [ ] Delete everything from the old app: `server/`, `client/`, `shared/`, `lib/`, `types/`, `tests/`, `migrations/`, `scripts/`, `attached_assets/`, `.cursor/`, `.replit`, `replit.md`, `generated-icon.png`, `vite.config.ts`, `drizzle.config.ts`, `jest.config*.ts`, `jest.config.simple.js`, `tsconfig.test.json`, `postcss.config.js`, `components.json`, `tailwind.config.ts`, the root `tsconfig.json`, `package.json` and `package-lock.json` where the workspace replaced them, and the completed files under `tasks/`.
 - [ ] Write `README.md` and `AGENTS.md`: setup, commands, env vars, test strategy, deploy, and the `packages/core` import rule.
 
 **Validation gate**
@@ -445,20 +484,20 @@ PRD version ed29ce0. One row per live id.
 
 | PRD id | Requirement (short) | Phase | Gate line that proves it | Proof idiom |
 |---|---|---|---|---|
-| FR-1.a | Today shows question, date, place to write | 4 | **B1** A person with no drops, and a person whose latest drop date is before the current date, each get today's question, today's date and can-write true. | plain assertion |
+| FR-1.a | Today shows question, date, place to write | 4, 5 | **B1** A person with no drops, and a person whose latest drop date is before the current date, each get today's question, today's date and can-write true; a person whose current date is the same as, or before, their latest drop's date gets the done state with that drop's id.<br>**U1** e2e, fresh person and a returning person whose latest drop is on an earlier date: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
 | FR-1.b | Today is the device zone's date; dates are kept | 4 | **B2** With the clock fixed, `Pacific/Auckland` and `America/Los_Angeles` each resolve to their own calendar date; two people on the same date get the same question; a drop, a message and an analysis each keep the date of the request that created them when later read from another zone. | plain assertion |
 | FR-1.c | Exported questions, fixed order from release date | 4, 6 | **B3** With release date R and a list of n questions: R shows question 1, R+1 question 2, R+n question 1, R-1 question n; none of these reads changes any row.<br>**P2** The hosted questions table matches the Replit export row for row, in export order. | plain assertion |
-| FR-1.d | Empty drop refused | 4 | **B4** Drop text: empty and whitespace-only return 400 and store nothing; 5,001 characters returns 400 naming the limit; 5,000 is accepted. Mutant for each: remove the check; its case must fail. | mutation: remove each check |
-| FR-1.e | 5,000 character limit | 4 | **B4** Drop text: empty and whitespace-only return 400 and store nothing; 5,001 characters returns 400 naming the limit; 5,000 is accepted. Mutant for each: remove the check; its case must fail. | mutation: remove each check |
-| FR-1.f | Submit lands in the conversation | 5 | **U1** e2e, fresh person: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
-| FR-1.g | Done state | 5 | **U3** e2e: a person with a drop for the current date sees the done message, a link that opens their latest drop's conversation, a link to the Feed, and no place to write. | plain assertion |
+| FR-1.d | Empty drop refused | 4, 5 | **B4** Drop text: empty and whitespace-only return 400 and store nothing; 5,001 characters returns 400 naming the limit; 5,000 is accepted. Mutant for each: remove the check; its case must fail.<br>**U5b** e2e: submitting an empty drop keeps the question and the writing area on screen; a drop over 5,000 characters shows a message stating the limit. | mutation: remove each check; plain assertion |
+| FR-1.e | 5,000 character limit | 4, 5 | **B4** Drop text: empty and whitespace-only return 400 and store nothing; 5,001 characters returns 400 naming the limit; 5,000 is accepted. Mutant for each: remove the check; its case must fail.<br>**U5b** e2e: submitting an empty drop keeps the question and the writing area on screen; a drop over 5,000 characters shows a message stating the limit. | mutation: remove each check; plain assertion |
+| FR-1.f | Submit lands in the conversation | 5 | **U1** e2e, fresh person and a returning person whose latest drop is on an earlier date: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
+| FR-1.g | Done state | 4, 5 | **U3** e2e: a person with a drop for the current date, and one whose zone puts them on a date before their latest drop, each see the done message, a link that opens their latest drop's conversation, a link to the Feed, and no place to write.<br>**B1** A person with no drops, and a person whose latest drop date is before the current date, each get today's question, today's date and can-write true; a person whose current date is the same as, or before, their latest drop's date gets the done state with that drop's id. | plain assertion |
 | FR-1.h | One drop per date | 4 | **B5** A second drop for the same date returns 409, and two simultaneous creates yield one drop. Mutant: drop the unique index; the test must fail. | mutation: drop the unique index |
-| FR-1.i | Failed submit keeps text, no duplicate | 5 | **U4** e2e: with the create request forced to fail, the text stays on screen and retrying creates exactly one drop. | plain assertion |
-| FR-1.j | Only the current date, never on or before the latest | 4 | **B6** A date field supplied in the request body is ignored; a create whose zone-derived date is the same as, or earlier than, the latest drop's date returns 409. Mutant: remove the latest-date comparison; the earlier-date case must fail. | mutation: remove the date comparison |
-| FR-1.k | Date change while writing saves nothing | 5 | **U5** e2e: with the clock moved past midnight while writing, submitting saves nothing, the text stays, the day-changed message shows and the new date's question is displayed. | plain assertion |
-| FR-2.a | Question, drop and messages in order | 5 | **U1** e2e, fresh person: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
-| FR-2.b | Opening reply appears unprompted | 5 | **U1** e2e, fresh person: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
-| FR-2.c | Reply visible before complete | 5 | **U1** e2e, fresh person: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
+| FR-1.i | Failed submit keeps text, no duplicate | 4, 5 | **B6c** A create repeated with the same `Idempotency-Key` returns the same drop and leaves one row, including when the first response was never delivered; person B sending person A's key gets their own result, never A's drop.<br>**U4** e2e: with the create request forced to fail, the text stays on screen and retrying creates exactly one drop; the same holds when the server saved the drop but the response was dropped. | plain assertion |
+| FR-1.j | Only the current date, never on or before the latest | 4 | **B6** A date supplied in the request body is ignored; a create whose zone-derived date is the same as, or earlier than, the latest drop's date returns 409; two simultaneous creates from different zones yield one drop. Mutants: remove the latest-date comparison; remove the per-person lock; the matching case must fail. | mutation: remove the date comparison |
+| FR-1.k | Date change while writing saves nothing | 4, 5 | **B6b** A create carrying the question shown before midnight, sent after the derived date has moved on, returns 409 `day_changed` and stores nothing. Mutant: remove the question precondition; the test must fail.<br>**U5** e2e: with the clock moved past midnight while writing, submitting saves nothing, the text stays, the day-changed message shows and the new date's question is displayed. | mutation: remove the question precondition; plain assertion |
+| FR-2.a | Question, drop and messages in order | 5 | **U1** e2e, fresh person and a returning person whose latest drop is on an earlier date: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
+| FR-2.b | Opening reply appears unprompted | 5 | **U1** e2e, fresh person and a returning person whose latest drop is on an earlier date: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
+| FR-2.c | Reply visible before complete | 5 | **U1** e2e, fresh person and a returning person whose latest drop is on an earlier date: Today shows the question, the date and a place to write; submitting lands in the conversation with the question and drop above the messages; the opening reply appears with no input from the person, part of it is visible before it completes, and the final text equals the saved reply. | plain assertion |
 | FR-2.d | Reply built from question, drop, earlier messages | 4 | **B7** For the opening reply and each later reply, the scripted model receives the question, the drop and every earlier saved message of that conversation in order, and no text from a second seeded conversation. Mutant: leave the drop out of the context; the test must fail. | mutation: omit the drop from context |
 | FR-2.e | 7 exchanges; opening reply is not one | 4 | **B8** After the opening reply exchanges used is 0; it equals the count of person messages with a saved reply; the 7th exchange succeeds; an 8th message returns 409 and stores nothing. Mutant: remove the limit check; the test must fail. | mutation: remove the limit check |
 | FR-2.f | Counter of exchanges used | 5 | **U2** e2e: the counter reads n of 7 and rises only when a reply is saved; a conversation seeded at 7 shows the complete state and no place to write. | plain assertion |
@@ -466,9 +505,9 @@ PRD version ed29ce0. One row per live id.
 | FR-2.h | Warn on 6th, close on 7th | 4 | **B9** The model request for exchange 6 contains the one-message-left instruction, for exchange 7 the close-and-summarize instruction, and for exchanges 1 to 5 neither. | plain assertion |
 | FR-2.i | Message empty or over 2,000 refused | 4 | **B10** Message text: empty, whitespace-only and 2,001 characters return 400; 2,000 is accepted. Mutant: remove the check; the test must fail. | mutation: remove the check |
 | FR-2.j | Failed reply shows error and retry | 5 | **U6** e2e: a failed opening reply and a failed later reply each show an error and a retry control, and retry succeeds; reopening a conversation whose reply is in progress shows a waiting indicator and no place to write. | plain assertion |
-| FR-2.k | Message saved once; one reply per message | 4 | **B11** A scripted model error returns an error status, leaves the person's message saved once and no coach message; three retries still leave one person message and each asks for a reply to it; exchanges used is unchanged until a reply is saved.<br>**B12** Two overlapping reply attempts for one message, and for one drop's opening reply, save exactly one coach reply. Mutant: remove the reply claim; the test must fail. | plain assertion; mutation: remove the reply claim |
-| FR-2.l | Reply whole or nothing; 2 minute limit | 4, 5 | **B13** A stream aborted midway saves no coach message; a client disconnect mid-stream still ends with the whole reply saved; with the clock advanced past 2 minutes the attempt reads as failed and its late completion is discarded.<br>**U6** e2e: a failed opening reply and a failed later reply each show an error and a retry control, and retry succeeds; reopening a conversation whose reply is in progress shows a waiting indicator and no place to write. | plain assertion |
-| FR-2.m | No new message while a reply is pending | 4 | **B14** While a message or the drop has no saved reply, a new message returns 409, including from a second session. Mutant: remove the pending check; the test must fail. | mutation: remove the pending check |
+| FR-2.k | Message saved once; one reply per message | 4 | **B11** A scripted model error ends the stream with an `error` event (or an error status when nothing was sent), leaves the person's message saved once and no coach message; three retries still leave one person message and each asks for a reply to it; exchanges used is unchanged until a reply is saved.<br>**B12** Two overlapping reply attempts for one message, and for one drop's opening reply, save exactly one coach reply. Mutants: remove the reply claim; drop each partial unique index in R7; the test must fail under each. | plain assertion; mutation: remove the reply claim |
+| FR-2.l | Reply whole or nothing; 2 minute limit | 4, 5 | **B13** A stream aborted midway saves no coach message; a client disconnect mid-stream still ends with the whole reply saved; with the clock advanced past 2 minutes the attempt reads as failed, its late completion is discarded, and a retry is accepted at once after any failure.<br>**U6** e2e: a failed opening reply and a failed later reply each show an error and a retry control, and retry succeeds; reopening a conversation whose reply is in progress shows a waiting indicator and no place to write. | plain assertion |
+| FR-2.m | No new message while a reply is pending | 4 | **B14** While a message or the drop has no saved reply, a new message returns 409, including from a second session; two simultaneous messages on one conversation save one. Mutants: remove the pending check; remove the row lock; the matching case must fail. | mutation: remove the pending check |
 | FR-2.n | Continue on a later day | 4 | **B15** With the clock advanced 3 days, a conversation with exchanges left accepts a message and gets a reply. | plain assertion |
 | FR-2.o | Person cannot save a coach message | 4 | **B16** A message body carrying a role or from-user field is still saved as the person's message. Mutant: read the role from the body; the test must fail. | mutation: read role from the body |
 | FR-2.p | Ways back; bottom navigation | 5 | **U7** e2e: a conversation offers a way to Today and to the Feed, and the bottom navigation is visible. | plain assertion |
@@ -479,31 +518,31 @@ PRD version ed29ce0. One row per live id.
 | FR-4.a | A drop is in at most one analysis | 4 | **B18** With 2 unanalyzed drops the count reads 2 of 3 and a request returns 409; with 3 it is accepted; across two successive analyses no drop appears in both. Mutant: remove the threshold check; the test must fail. | mutation: remove the threshold check |
 | FR-4.b | Under 3: progress, no request | 4, 5 | **B18** With 2 unanalyzed drops the count reads 2 of 3 and a request returns 409; with 3 it is accepted; across two successive analyses no drop appears in both. Mutant: remove the threshold check; the test must fail.<br>**U14** e2e: with no analyses, Insights shows the empty-state message with progress n of 3 and no request control under 3 drops, and the request control at 3. | mutation: remove the threshold check; plain assertion |
 | FR-4.c | Covers the 10 most recent, as at request start | 4 | **B19** With 12 unanalyzed drops the model request holds the 10 most recent, each with its question and conversation as at request start; a message and a drop added during generation are absent; afterwards the unanalyzed count is 3 (2 beyond the 10 plus the 1 created during generation). | plain assertion |
-| FR-4.d | Generating indicator; opens when saved | 5 | **U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry. | plain assertion |
+| FR-4.d | Generating indicator; opens when saved | 5 | **U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry; a second browser context shows it generating; returning after a timed-out request shows the request control. | plain assertion |
 | FR-4.e | Saved only with summary, body, 3 to 5 points | 4 | **B20** Scripted outputs with no summary, no body, 2 key points and 6 key points each save nothing, return an error and leave the unanalyzed count unchanged; 3 and 5 key points are saved. | plain assertion |
-| FR-4.f | Failure saves nothing; 5 minute limit | 4, 5 | **B20** Scripted outputs with no summary, no body, 2 key points and 6 key points each save nothing, return an error and leave the unanalyzed count unchanged; 3 and 5 key points are saved.<br>**B22** A client disconnect during generation still ends with the analysis saved; a second session reads it as generating, then saved; with the clock advanced past 5 minutes it reads as failed, its late completion is discarded, and a new request is accepted.<br>**U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry. | plain assertion |
+| FR-4.f | Failure saves nothing; 5 minute limit | 4, 5 | **B20** Scripted outputs with no summary, no body, 2 key points and 6 key points each save nothing, return an error and leave the unanalyzed count unchanged; 3 and 5 key points are saved.<br>**B22** A client disconnect during generation still ends with the analysis saved; a second session reads it as generating, then saved; with the clock advanced past 5 minutes it reads as failed, its late completion is discarded, a new request is accepted, and the status then shows the request control.<br>**U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry; a second browser context shows it generating; returning after a timed-out request shows the request control. | plain assertion |
 | FR-4.g | Unanalyzed count after saving | 4 | **B19** With 12 unanalyzed drops the model request holds the 10 most recent, each with its question and conversation as at request start; a message and a drop added during generation are absent; afterwards the unanalyzed count is 3 (2 beyond the 10 plus the 1 created during generation). | plain assertion |
 | FR-4.h | Simultaneous requests give one analysis | 4 | **B21** Two simultaneous analysis requests by one person yield one analysis and one 409. Mutant: drop the one-generating-per-person constraint; the test must fail. | mutation: drop the one-generating constraint |
-| FR-4.i | Finishes if the person leaves | 4 | **B22** A client disconnect during generation still ends with the analysis saved; a second session reads it as generating, then saved; with the clock advanced past 5 minutes it reads as failed, its late completion is discarded, and a new request is accepted. | plain assertion |
+| FR-4.i | Finishes if the person leaves | 4, 5, 6 | **B22** A client disconnect during generation still ends with the analysis saved; a second session reads it as generating, then saved; with the clock advanced past 5 minutes it reads as failed, its late completion is discarded, a new request is accepted, and the status then shows the request control.<br>**U12** e2e: requesting an analysis shows a generating indicator and a disabled request control until it is saved, then the full analysis is displayed with no further action; a forced failure shows an error and a retry; a second browser context shows it generating; returning after a timed-out request shows the request control.<br>**P1c** On a Preview deployment, a client that aborts mid-reply and mid-analysis still finds the whole reply and the analysis saved afterwards. | plain assertion |
 | FR-4.j | List and open analyses | 5 | **U13** e2e: Insights lists analyses newest first, each with its saved date and summary; one opens in full and offers a way back to the list. | plain assertion |
 | FR-4.k | Analysis empty state | 5 | **U14** e2e: with no analyses, Insights shows the empty-state message with progress n of 3 and no request control under 3 drops, and the request control at 3. | plain assertion |
-| FR-5.a | Signed-out sees only sign-in | 3 | **A1** e2e: a signed-out browser opening Today, Feed, Insights, Profile, a conversation URL and an analysis URL lands on sign-in each time and the page contains no seeded journal text. Mutant: remove route protection from one screen; the test must fail. | mutation: remove route protection |
+| FR-5.a | Signed-out sees only sign-in | 3, 5 | **A1** e2e: a signed-out browser opening Today, Feed, Insights, Profile, a conversation URL and an analysis URL lands on sign-in each time and the page contains no seeded journal text. Mutant: remove route protection from one screen; the test must fail.<br>**A6** One table-driven test: every `/api/v1` route in the route table except health returns 401 with no credentials, an expired token and a malformed token; re-run at the end of Phase 4 over the full table. Mutant: remove `requireUser` from one handler; the test must fail. | mutation: remove route protection; mutation: remove requireUser |
 | FR-5.b | Sign in with Google | 6 | **P1** On the production URL, signing in with a real Google account completes and lands on Today (manual). | plain assertion |
-| FR-5.c | First sign-in creates the account | 3 | **A3** A brand-new identity's first signed-in request succeeds with an empty feed and no extra step or screen. | plain assertion |
+| FR-5.c | First sign-in creates the account | 4 | **A3** A brand-new identity's first signed-in request succeeds with an empty feed and no extra step or screen. | plain assertion |
 | FR-5.d | Cancelled or failed Google step | 3 | **A4** e2e: the sign-in callback given a cancelled or failed Google response lands on sign-in with the did-not-complete message and no session. | plain assertion |
-| FR-5.e | Lands on Today | 3 | **A2** e2e: the sign-in callback completed with a valid session lands on Today. | plain assertion |
-| FR-5.f | Stays signed in | 3 | **A5** e2e: a signed-in browser context reloaded from saved storage state is still signed in. | plain assertion |
+| FR-5.e | Lands on Today | 3 | **A2** e2e: a browser holding a helper-created session that opens sign-in lands on Today. | plain assertion |
+| FR-5.f | Stays signed in | 3 | **A5** e2e: a signed-in browser context reloaded from saved storage state is still signed in, including after the clock passes the access token's expiry. | plain assertion |
 | FR-6.a | Profile shows the email | 3 | **A7** e2e: Profile shows the signed-in account's email and contains no input, select or textarea. | plain assertion |
-| FR-6.b | Sign out | 3 | **A8** After sign-out the old cookie and the old bearer token both get 401, and every app URL lands on sign-in. Mutant: skip session revocation; the test must fail. | mutation: skip session revocation |
+| FR-6.b | Sign out | 3 | **A8** After sign-out the old cookie and the old bearer token both get 401. Mutants: skip session revocation; verify the token locally instead of with the Auth server; the test must fail under each. | mutation: skip revocation; verify locally |
 | FR-6.c | No editable fields | 3 | **A7** e2e: Profile shows the signed-in account's email and contains no input, select or textarea. | plain assertion |
-| C-1 | Private to the person; other's item equals nonexistent | 4 | **B17** One table-driven test: person B gets 404 for person A's drop, conversation, reply request and analysis, with a body identical to a nonexistent id. Mutant: drop the user filter from one query; the test must fail. | mutation: drop the user filter |
-| C-2 | No journal text in logs or analytics | 4 | **B23** Captured logs for a full drop, conversation and analysis flow contain none of the seeded drop, message or analysis strings, and the build bundles no analytics client. Mutant: log one response body; the test must fail. | mutation: log a response body |
+| C-1 | Private to the person; other's item equals nonexistent | 4 | **B17** One table-driven test: for every route in the route table that takes an id, person B gets a 404 identical to a nonexistent id, and B's writes to A's drop store nothing and make no model call even when A's own request would get 409. Mutant, applied per route: drop the user filter from that route's query; its case must fail. | mutation: drop the user filter |
+| C-2 | No journal text in logs or analytics | 4 | **B23** Captured logs for a full drop, conversation and analysis flow and for a forced database failure and a forced model error, contain none of the seeded drop, message or analysis strings, as do the 5xx bodies; the build bundles no analytics client. Mutants: log one response body; log a caught error object; the test must fail under each. | mutation: log a response body |
 | C-3 | No sideways scrolling at 390 and 1280 | 5 | **U16** e2e: at 390 px and at 1280 px wide, every screen's document scroll width is no greater than the viewport width. | plain assertion |
-| C-4 | Limits hold for any client | 4 | **B24** Gates B4, B5, B6, B8, B10, B14, B16, B18 and B21 call the API directly with no UI in the loop. | plain assertion |
+| C-4 | Limits hold for any client | 4 | **B24** Gates B4, B5, B6, B6b, B8, B10, B14, B16, B18 and B21 call the API directly with no UI in the loop. | plain assertion |
 | C-5 | English only | 5 | **U17** The document language is `en`, and no screen contains a language control. | plain assertion |
-| C-6 | Completable by a non-browser client | 4 | **B0** Every Phase 4 integration test authenticates with a bearer token and sends no cookie, and together they complete drop, conversation, feed, analysis and sign-out. | plain assertion |
-| C-7 | Load failure shows error with retry | 5 | **U15** e2e: with the data request forced to fail, Today, a conversation, the Feed, Insights and an analysis each show an error with a retry, not an empty, done or not-found state. Mutant: return an empty list on error; the test must fail. | mutation: return empty on error |
-| Metric | 7-day return, and return after a first analysis | 5 | **M1** `pnpm metric:return` runs both checked-in queries against the database the e2e suite just wrote to and prints a percentage between 0 and 100 for each. | plain assertion |
+| C-6 | Completable by a non-browser client | 4 | **B0** Every Phase 4 integration test authenticates with a bearer token and sends no cookie, and together they complete drop, conversation, feed, analysis and sign-out.<br>**A3** A brand-new identity's first signed-in request succeeds with an empty feed and no extra step or screen. | plain assertion |
+| C-7 | Load failure shows error with retry | 5 | **U15** e2e: with the data request forced to fail, Today, a conversation, the Feed, Insights, an analysis and Profile each show an error with a retry, not an empty, done or not-found state. Mutant: return an empty list on error; the test must fail. | mutation: return empty on error |
+| Metric | 7-day return, and return after a first analysis | 4, 5 | **B27** A fixed seeded cohort gives the hand-computed 7-day return and return-after-first-analysis values exactly, grouped by week.<br>**M1** `pnpm metric:return` runs both checked-in queries against the database the e2e suite just wrote to and prints a number for each (the exact values are proven by B27). | plain assertion |
 
 ## Lane map (only if fanned out)
 
@@ -546,13 +585,18 @@ Later:
 
 **Enabling work beyond the PRD**
 
-- The per-person rate limit (R15, B25): failed replies do not count toward the 7, so retries would otherwise be an unbounded cost.
-- Row Level Security with no public policies, environment validation, and the CI workflow.
+- Cost limits (R18, B25): failed replies do not count toward the 7, and sign-up is open, so retries would otherwise be an unbounded cost.
+- Row Level Security with no public policies, the origin check (R20), environment validation, `GET /health`, the index checks (B26) and the CI workflow.
+- The model change to `claude-sonnet-5-5` (Q3) and the private database archive (Q6).
 
 **Follow-ups for the mobile plan**
 
 - `apps/mobile` (Expo) consuming `packages/core` and `packages/api-client`; token storage in the device keychain; native Google and Apple sign-in.
 - Confirm streamed responses work with the Expo fetch implementation chosen then.
+
+**Accepted risk**
+
+- A person who changes the reported time zone can create up to three consecutively dated drops within minutes and so unlock an analysis early. R6 still prevents two drops on one date and any backfill. This slightly inflates the return metric and is accepted.
 
 **Constraints**
 
