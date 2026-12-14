@@ -1,10 +1,10 @@
 # Drop core product: PRD
 
-> **Status:** Approved (version ed29ce0) · **Size:** Full · **Owner:** Luke · **Approver:** Luke · **Last updated:** 2026-12-12
+> **Status:** Draft amendment of Approved version ed29ce0 (native iOS app instead of the web rebuild); awaiting approval · **Size:** Full · **Owner:** Luke · **Approver:** Luke · **Last updated:** 2026-12-13
 
 This PRD states what the rebuilt Drop must do.
 It starts from the product as it behaves today (sources: `tasks/prd-core-flow.md`, `tasks/prd-analysis-feature.md`, and the running code) and lists every change from it under "Changes from today".
-The engineering plan is `plans/2026-12-12-rebuild-on-vercel-supabase.md`.
+The engineering plan is `plans/2026-12-12-rebuild-on-vercel-supabase.md`, to be amended to this version.
 
 ## The user and the core problem
 
@@ -17,7 +17,7 @@ All of this is an assumption: no user research or analytics exist for Drop.
 
 Reflection only helps when it is regular, and a person reflecting alone tends to miss their own patterns (assumption, carried from the problem statements in the two existing PRDs).
 Why now: Drop exists but runs only on Replit and only in a browser, and its limits are enforced only on screen.
-A rebuild is already decided; it needs a written product contract so the new build, its tests and a later native app all follow the same rules.
+A rebuild is already decided, as a native iPhone app (Q11); it needs a written product contract so the new build, its tests and a later Android app all follow the same rules.
 
 ## User success (qualitative)
 
@@ -29,6 +29,7 @@ A **question** is the one reflective prompt shown on a given day.
 A **drop** is a person's written answer to that day's question; one per day.
 A **conversation** is the chat with the AI coach about one drop, up to 7 exchanges, where an exchange is one message from the person plus the coach's saved reply to it.
 An **analysis** is the coach's write-up of patterns across 3 or more drops and their conversations.
+The **release date** is the date the app is first available on the App Store; test builds come before it.
 
 1. A person opens Drop, sees today's question and writes a drop (FR-1).
 2. The coach replies and they talk it through in a conversation (FR-2).
@@ -38,10 +39,10 @@ An **analysis** is the coach's write-up of patterns across 3 or more drops and t
 ## Company success
 
 - **Qualitative:** people describe Drop as the place they think through their day, and mention the coach or an analysis as the reason they return.
-- **Quantitative:** 7-day return moves from unknown (no baseline; the first 4 weeks after the production release set it) to 40% for the group whose first drop falls in week 8 after release.
+- **Quantitative:** 7-day return moves from unknown (no baseline; the first 4 weeks after the release date set it) to 40% for the group whose first drop falls in week 8 after release.
   The 40% target is an assumption taken from `tasks/prd-core-flow.md` and is revisited once the baseline exists.
   7-day return is, of the people who sent a message in their first drop's conversation on or before the 7th date after that drop's date, the share with another drop dated 1 to 7 dates after it.
-  It is measured from stored drop, message and analysis dates, per person, grouped by the week of the first drop.
+  It is measured from stored drop, message and analysis dates, per person, grouped by the week of the first drop. People who deleted their account are not counted.
   FR-4 cannot move this number, because an analysis needs 3 drops; its effect is read separately as, of the people with a saved first analysis, the share with a drop dated 1 to 7 dates after the date it was saved.
 
 ## Functional requirements
@@ -53,7 +54,7 @@ An **analysis** is the coach's write-up of patterns across 3 or more drops and t
 | FR-3 | Feed | Rereads past drops and conversations | Core |
 | FR-4 | Analysis | Sees patterns across recent drops | Core |
 | FR-5 | Sign in | Reaches their own private journal | Supporting |
-| FR-6 | Account | Sees who they are signed in as and signs out | Supporting |
+| FR-6 | Account | Sees who they are signed in as, signs out, or deletes their account | Supporting |
 
 ### FR-1: Daily drop · Core
 
@@ -63,19 +64,20 @@ As a signed-in person, I want to see one question each day and answer it so that
 
 - **FR-1.a** A signed-in person with no drops, or whose current date is after the date of their latest drop, sees today's question, today's date, and a place to write.
 - **FR-1.b** "Today" is the calendar date in the time zone the person's device reports now; it follows them when they travel. The product, not the device, works out the date from that zone. Two people with the same date see the same question. Each drop keeps the date it was accepted for; that date is the one shown everywhere and used for 7-day return. A message and an analysis each keep a date the same way: the calendar date, in the zone the device reported, of the request that created it.
-- **FR-1.c** Questions are the active questions exported from the current product, shown in the order of that export, one per date. The first question falls on the production release date and each later date shows the next, whether or not anyone visits. When the list is used up it starts again from the first. A date before the release date counts backwards through the list the same way.
+- **FR-1.c** Questions are the active questions exported from the current product, shown in the order of that export, one per date. The first question falls on the release date and each later date shows the next, whether or not anyone visits. When the list is used up it starts again from the first. A date before the release date counts backwards through the list the same way.
 - **FR-1.d** A drop that is empty or only whitespace cannot be submitted, and the question stays on screen.
 - **FR-1.e** A drop longer than 5,000 characters cannot be submitted, and the person is told the limit.
 - **FR-1.f** After submitting, the person is taken into the conversation for that drop.
 - **FR-1.g** A person whose current date is on or before the date of their latest drop sees the done state: a message that the day is done, a way to open their latest drop's conversation, a way to the Feed, and no place to write.
-- **FR-1.h** A person has at most one drop per date. A second attempt for the same date is refused, including from a second tab or device.
+- **FR-1.h** A person has at most one drop per date. A second attempt for the same date is refused, including from a second device.
 - **FR-1.i** If submitting fails, the written text stays on screen, the person can retry, and a retry never creates two drops.
 - **FR-1.j** A drop is accepted only for the current date in the time zone the device reports, and never for a date on or before the date of the person's latest drop.
 - **FR-1.k** If the date changes while the person is writing, submitting saves nothing: the text stays on screen, the person is told the day changed, and the new day's question is shown.
+- **FR-1.l** When the app returns to the foreground, or the date changes while it is open, Today shows the state for the current date (FR-1.a or FR-1.g) without the person restarting the app. If the person has unsent text and the new state is FR-1.a, the text stays in the place to write and they are told the day changed, as in FR-1.k. If the new state is FR-1.g, unsent text is discarded.
 
 **Clarifying details:**
 
-- The rebuild keeps today's screens: Today, Feed, Insights, Profile, reached from the bottom navigation.
+- The rebuild keeps today's screens: Today, Feed, Insights, Profile, reached from the bottom tab bar.
 - A missed day stays missed, including for a person who travels back across a date line.
 - The done state is today's "completed for today" screen. Its "Continue Chat" button opens the latest drop's conversation directly; the separate latest-chat redirect is removed.
 
@@ -96,11 +98,11 @@ As a person who has just written a drop, I want the coach to respond and talk it
 - **FR-2.i** A message that is empty, only whitespace, or longer than 2,000 characters cannot be sent.
 - **FR-2.j** If a coach reply fails, including the opening reply, the person sees an error and a way to retry.
 - **FR-2.k** The person's message is saved exactly once across any number of retries. A retry asks for a reply to that saved message. Each message, and the drop, has at most one saved coach reply, including when a retry overlaps an attempt still in progress.
-- **FR-2.l** No coach message is saved for a failed attempt. A reply is saved whole or not at all. A reply in progress finishes if the person leaves; until it is saved, a return or a second device shows a waiting indicator and no place to write. A reply not saved within 2 minutes counts as failed, and an attempt that completes after that is discarded.
-- **FR-2.m** While a message or the drop has no saved coach reply, no new message is accepted in that conversation, from any tab or device.
+- **FR-2.l** No coach message is saved for a failed attempt. A reply is saved whole or not at all. A reply in progress finishes if the person leaves or closes the app; until it is saved, a return or a second device shows a waiting indicator and no place to write. A reply not saved within 2 minutes counts as failed, and an attempt that completes after that is discarded.
+- **FR-2.m** While a message or the drop has no saved coach reply, no new message is accepted in that conversation, from any device.
 - **FR-2.n** A conversation with exchanges left can be continued on any later day.
 - **FR-2.o** A person can send only their own messages; nothing they send can be saved as a coach message.
-- **FR-2.p** A conversation always offers a way back to Today and to the Feed, and the bottom navigation stays visible.
+- **FR-2.p** A conversation always offers a way back to Today and to the Feed, and the tab bar stays visible while the keyboard is closed.
 
 **Clarifying details:**
 
@@ -115,7 +117,7 @@ As a returning person, I want to see my past drops so that I can reread what I w
 - **FR-3.a** The feed lists all of the person's drops, newest first, each with its date, question and drop text.
 - **FR-3.b** Opening a drop from the feed shows its conversation (FR-2.a), which can be continued if exchanges are left (FR-2.n).
 - **FR-3.c** With no drops, the feed shows an empty-state message and a way to today's question.
-- **FR-3.d** A link to a conversation or analysis that does not exist, or belongs to someone else, shows a not-found state with a way to the Feed (for a conversation) or to the analysis list (for an analysis).
+- **FR-3.d** Opening a conversation or analysis that does not exist, or belongs to someone else, shows a not-found state with a way to the Feed (for a conversation) or to the analysis list (for an analysis).
 
 ### FR-4: Analysis · Core
 
@@ -131,7 +133,7 @@ As a person with several drops, I want the coach to analyze them together so tha
 - **FR-4.f** If generation fails, the person sees an error and can retry, nothing is saved, and their unanalyzed count is unchanged. An analysis not saved within 5 minutes counts as failed, and an attempt that completes after that is discarded; a person returning after a failure sees the request from FR-4.c.
 - **FR-4.g** After an analysis is saved, the unanalyzed count is the number of drops it did not cover: those beyond the 10 and those created since the request started.
 - **FR-4.h** Two requests at the same time by one person produce one analysis.
-- **FR-4.i** An analysis in progress finishes if the person leaves. On return, or on another device, they see it in progress or in the list.
+- **FR-4.i** An analysis in progress finishes if the person leaves or closes the app. On return, or on another device, they see it in progress or in the list.
 - **FR-4.j** The person can list their analyses, newest first, each with the date it was saved and its summary, and open any one to read it in full. An open analysis offers a way back to the list.
 - **FR-4.k** With no analyses, the list shows an empty-state message and the progress from FR-4.b, or the request from FR-4.c once 3 drops are unanalyzed.
 
@@ -146,27 +148,38 @@ As a person new to or returning to Drop, I want to sign in quickly so that I can
 
 **Acceptance criteria:**
 
-- **FR-5.a** A signed-out person who opens any screen sees sign-in and nothing else.
-- **FR-5.b** A person can sign in with their Google account (proven by a manual check on the production site, not an automated test).
-- **FR-5.c** The first sign-in creates the account. There is no separate sign-up step.
-- **FR-5.d** A person who cancels or fails the Google step is not signed in and is returned to sign-in with a message that it did not complete.
-- **FR-5.e** After signing in, the person lands on Today.
-- **FR-5.f** A person stays signed in across visits on the same device until they sign out.
+- **FR-5.a** A signed-out person who opens any screen sees sign-in and nothing else, apart from the privacy policy (FR-5.i) and the agreement step (FR-5.j).
+- **FR-5.b** A person can sign in with their Google account (proven by a manual check on an installed build of the app, not an automated test).
+- **FR-5.c** The first sign-in that is agreed to (FR-5.j) creates the account. There is no separate sign-up step.
+- **FR-5.d** A person who cancels or fails the Apple or Google step is not signed in and is returned to sign-in with a message that it did not complete.
+- **FR-5.e** After signing in, and the first time after agreeing (FR-5.j), the person lands on Today.
+- **FR-5.f** A person stays signed in across app launches on the same device until they sign out. After the app is deleted and reinstalled they sign in again, and deleting the app never deletes the account.
+- **FR-5.g** A person can sign in with Apple, including with their email hidden (proven by a manual check on an installed build of the app, not an automated test).
+- **FR-5.h** Signing in with Apple and with Google under the same verified email reaches the same account (Q1). An Apple sign-in with a hidden email reaches an account that only that Apple ID reaches.
+- **FR-5.i** The sign-in screen links to the privacy policy.
+- **FR-5.j** Before first reaching Today, the person is told that their drops and messages are sent to a named third-party AI to write coach replies and analyses, and Today is reachable only after they agree. A person who declines is not signed in, no account or identity is kept for them, and their next sign-in asks again. Leaving the step without agreeing counts as declining. No drop, message or analysis request is accepted from an account that has not agreed.
+- **FR-5.k** A person who stops using Sign in with Apple for Drop in their Apple ID settings is signed out on that device by the next app launch.
 
 **Clarifying details:**
 
 - Replit sign-in is removed. No existing account is carried over (decided 2026-12-12).
-- Google is the only sign-in at the web launch (Q7).
 
 ### FR-6: Account · Supporting
 
-As a signed-in person, I want to see which account I am using and sign out so that I can keep my journal private on a shared device.
+As a signed-in person, I want to see which account I am using, sign out, and delete my account so that I control who can read my journal.
 
 **Acceptance criteria:**
 
-- **FR-6.a** The Profile screen shows the email of the Google account the person is signed in with.
+- **FR-6.a** The Profile screen shows the email of the account the person is signed in with (for an Apple sign-in with a hidden email, the relay address Apple provides).
 - **FR-6.b** Signing out returns the person to sign-in, and no screen or content is reachable until they sign in again.
 - **FR-6.c** The Profile screen has no editable fields.
+- **FR-6.d** Profile offers account deletion. The confirmation step says that every drop, conversation and analysis is erased permanently and cannot be recovered. After the person confirms, every drop, message, analysis and the account are erased, the person is signed out, and a later sign-in with any identity that reached the account starts a new, empty account.
+- **FR-6.e** A person who starts deletion and does not confirm keeps everything unchanged.
+- **FR-6.f** Profile links to the privacy policy.
+- **FR-6.g** The privacy policy is a public web page, readable without the app or signing in, that states what is collected and how, every use, each third party that receives it (including the AI provider), retention, and how to delete the account.
+- **FR-6.h** A coach reply or analysis still in progress when the account is deleted is discarded and never saved. Deletion is whole or not at all: if it fails, nothing is erased, and the person stays signed in and sees an error with a way to retry.
+- **FR-6.i** After deletion, any other device signed in to the account reaches no content and returns to sign-in on its next request.
+- **FR-6.j** Deleting an account that was reached with Apple also removes Drop from that Apple ID's apps using Sign in with Apple. Erasure in FR-6.h does not depend on it: if the removal fails, the account is still erased and the removal completes within 24 hours (proven by a manual check in the Apple ID's Sign in with Apple settings on an installed build, not an automated test).
 
 **Clarifying details:**
 
@@ -176,15 +189,19 @@ As a signed-in person, I want to see which account I am using and sign out so th
 
 - **C-1** A person's drops, conversations and analyses are visible only to that person. Asking for another person's item behaves the same as asking for one that does not exist.
 - **C-2** The text of drops, messages and analyses never appears in operational logs or in any analytics.
-- **C-3** Every screen in FR-1 to FR-6 has no sideways scrolling at 390 px and at 1280 px wide.
-- **C-4** The limits in FR-1.d, FR-1.e, FR-1.h, FR-1.j, FR-2.g, FR-2.i, FR-2.m, FR-2.o, FR-4.b and FR-4.h hold for any client, including a modified one; they are not only checked on screen.
+- **C-3** Every screen in FR-1 to FR-6 fits iPhone screens from 375 to 440 points wide in portrait, with no sideways scrolling, no content under the notch, Dynamic Island or home indicator, and, while writing, the text field and its submit or send control visible above the keyboard.
+- **C-4** The limits in FR-1.d, FR-1.e, FR-1.h, FR-1.j, FR-2.g, FR-2.i, FR-2.m, FR-2.o, FR-4.b, FR-4.h and FR-5.j hold for any client, including a modified one; they are not only checked on screen.
 - **C-5** All interface text is in English; there is no language setting.
-- **C-6** Every flow in FR-1 to FR-4 and FR-6 can be completed by a signed-in client that is not a web browser, under the same rules. How such a client signs in arrives with the native app (Later).
+- **C-6** Every flow in FR-1 to FR-4, and FR-6.a, FR-6.b and FR-6.d, can be completed by a signed-in client, of an account that has agreed (FR-5.j), other than the iPhone app, under the same rules, so a later Android app needs no new rules.
 - **C-7** A screen whose content cannot be loaded shows an error with a way to retry, never an empty, done or not-found state.
+- **C-8** Drop ships as an iPhone app on the App Store. Every flow in FR-1 to FR-6 completes on iPhones running each of the two newest major iOS versions on the release date (Q11, Q13).
+- **C-9** The release build is accepted by App Review. FR-5.g, FR-5.i, FR-5.j, FR-6.d, FR-6.f, FR-6.g and FR-6.j exist to meet the App Review Guidelines; the App Store listing's privacy details and privacy policy link match FR-6.g.
 
 ## Changes from today
 
-- Sign-in with Google replaces Replit sign-in.
+- Drop becomes an iPhone app; the Replit web version stops on the release date, after the question export (Q5, Q11).
+- Sign-in with Apple or Google replaces Replit sign-in.
+- A person can delete their account and all its data from Profile.
 - The editable display name on Profile and the favorite mark on analyses are removed (see Later).
 - One question per local date replaces one question per UTC day; "already answered" no longer assumes UTC-7.
 - A question is used up every date, starting from the first on the release date; today one is used only on days someone opens Drop.
@@ -212,18 +229,22 @@ As a signed-in person, I want to see which account I am using and sign out so th
 - People writing their own questions.
 - Sharing or exporting drops, conversations or analyses.
 - Working offline.
+- A web version of Drop (decided 2026-12-13, Q11).
+- An iPad layout; on iPad the iPhone app runs as is.
+- A landscape layout; the app runs in portrait only.
 
 **Later:**
 
-- The native iOS and Android app (why it waits: the web rebuild comes first; it is the next plan).
-- Reminders by email or push (why it waits: best delivered as push in the native app, and first measure return without them).
+- ~~The native iOS and Android app (why it waits: the web rebuild comes first; it is the next plan).~~ Struck 2026-12-13: iOS is now v1 (Q11).
+- The Android app (why it waits: iOS first keeps store setup and device testing to one platform).
+- Reminders by email or push (why it waits: first measure return without them; push needs the native app this version ships).
 - Telling the person inside a conversation that an analysis is ready (why it waits: the Insights tab already shows progress; add it if analyses go unrequested).
-- Deleting an account and its data from inside the product (why it waits: not needed for the web launch, but required before an App Store submission).
+- ~~Deleting an account and its data from inside the product.~~ Struck 2026-12-13: now FR-6.d, required for the App Store.
 - A way to add or edit questions inside the product (why it waits: the list changes rarely; it is maintained as content for now).
 - A display name, and the coach using it (why it waits: nothing uses a name today).
 - Marking an analysis as a favorite (why it waits: nothing lists or filters by the mark; it returns with a favorites view).
 - Sign-in by a code sent to email (why it waits: Drop has no domain to send email from).
-- Sign in with Apple (why it waits: it arrives with the native app, where the App Store expects it beside Google). When more than one sign-in method exists, methods that share one verified email reach the same account (Q1).
+- ~~Sign in with Apple.~~ Struck 2026-12-13: now FR-5.g (Q12).
 - The evaluation system for coach quality in `tasks/prd-eval-system.md` (why it waits: separate initiative).
 
 ## Open questions
@@ -232,8 +253,10 @@ All decided.
 
 - **Q1** Is the same verified email one account across sign-in methods?
   **Decided (2026-12-12, Luke):** yes, one account. It applies when a second method is added (see Later).
+  Applied by Q12 (2026-12-13): Apple and Google (FR-5.h).
 - **Q2** Should people be able to set a display name?
   **Decided (2026-12-12, Luke):** no; Profile shows the email and sign out only.
+  Amended by Q12: Profile also offers deletion and the privacy policy.
 - **Q3** Which people are in the 7-day return denominator?
   **Decided (2026-12-12, Luke):** anyone who sent at least one message in their first drop's conversation.
 - **Q4** Does the coach warn before the last exchange?
@@ -244,6 +267,7 @@ All decided.
   **Decided (2026-12-12, Luke):** no; moved to Later.
 - **Q7** Which sign-in does the web launch use? Email code needs a sending domain Drop does not have; a hosted sign-in vendor (WorkOS) was considered.
   **Decided (2026-12-12, Luke):** Google only, on the existing account system; email code and Apple move to Later. This replaces the earlier decision of email code plus Apple plus Google.
+  Superseded by Q12 for the native app.
 - **Q8** Local date for each person, or one fixed time zone for everyone?
   **Decided (2026-12-12, Luke):** local date.
 - **Q9** Replies shown as they are written, or whole after a typing indicator?
@@ -251,20 +275,28 @@ All decided.
 
 - **Q10** How many drops can one analysis cover? Today there is no limit, so a long backlog could exceed what one request to the coach can hold.
   **Decided (2026-12-12, Luke):** the 10 most recent unanalyzed drops; older ones stay unanalyzed for the next request.
+- **Q11** Web rebuild first, or native app first, and on which platforms?
+  **Decided (2026-12-13, Luke):** native first, skipping mobile web; iOS ships first, Android later. Reason: since the product is being rebuilt anyway, build the app people keep on their phone rather than a web version to replace later.
+- **Q12** Which sign-ins and App Store requirements are in v1?
+  **Decided (2026-12-13, Luke):** Sign in with Apple and Google, account deletion in Profile, and a privacy policy page linked from sign-in and Profile.
+- **Q13** Which iOS versions must the app support?
+  **Decided (2026-12-13, Luke):** the two newest major iOS versions on the release date.
+- **Q14** Where is consent to send writing to the third-party AI asked (App Store Review Guideline 5.1.2(i)), and what happens on decline?
+  **Decided (2026-12-13, Luke):** once, after the first sign-in and before Today; declining signs the person out (FR-5.j).
+- **Q15** Does iOS v1 need Google sign-in, given Guideline 4.8 requires only an equivalent privacy-preserving option?
+  **Decided (2026-12-13, Luke):** yes, keep Apple and Google; the same verified email reaches one account (Q1).
 
 ## Review
 
-Round 3 of 3 · Standard · NEEDS EDITS · independent passes (7 lenses, 3 reviewers). 0 BLOCKING, 2 MAJOR.
-Both are addressed after the round and have not been re-reviewed, so approval needed the approver's explicit override of this verdict.
-**Override (2026-12-12, Luke):** approved at NEEDS EDITS with both findings addressed as below.
-
-
-- `section`: FR-1.b, Company success, FR-4.j · `evidence`: "It is measured from stored drop dates and message creation times" · `severity`: MAJOR · `lens`: Plannability · `fix`: folded in; messages and analyses now keep a date the same way drops do.
-- `section`: FR-4.c · `evidence`: "It covers every unanalyzed drop" · `severity`: MAJOR · `lens`: Completeness · `fix`: became Q10, with FR-4.c and FR-4.g written for its proposed default.
-
-Rounds 1 and 2 found 6 BLOCKING and 32 MAJOR in total, all folded in. The round 3 MINOR findings are folded in.
+Amendment round 3 of 3 (2026-12-13, native iOS) · Standard · READY FOR APPROVAL · independent pass (7 lenses, 1 reviewer). 0 BLOCKING, 0 MAJOR; MINOR clarity fixes folded in.
+Round 1 (2 reviewers) found 1 BLOCKING and 12 MAJOR, folded in or decided (Q13 to Q15); round 2 found 4 MAJOR, folded in.
+The BLOCKING finding was the missing consent for sending writing to a third-party AI (Guideline 5.1.2(i)), now FR-5.j.
+The ed29ce0 approval was at NEEDS EDITS with the approver's override (2026-12-12, Luke).
 
 Findings not taken, one line each (all rounds):
+
+- Complexity (amendment): Apple-only sign-in on iOS v1. Kept Apple and Google (Q15).
+- Complexity (amendment): anchor the question sequence to a fixed date instead of the App Store date. Kept; the release date is known before launch day is set.
 
 - Complexity: remove the Profile screen and put sign-out in a menu. Kept; Profile is an existing screen and the home for Later items.
 - Complexity: show the conversation on Today instead of a done state. Kept the existing done screen.
