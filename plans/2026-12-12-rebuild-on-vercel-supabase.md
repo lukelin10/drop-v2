@@ -3,6 +3,7 @@
 > **Status:** In review
 > **Tracking issue:** lukelin10/drop-v2#2 · **Created:** 2026-12-12 · **Last amended:** 2026-12-13 (see Amendments)
 > **PRD:** [docs/prd/core-product.md](../docs/prd/core-product.md) · version 9ddb261
+> **Home:** this plan and its PR live in drop-v2 until approved. When Phase 2 starts, the approved plan is copied into the new `dropapp` repository (Q29) and later amendments happen there.
 >
 > Markers: `[ ]` idle · `[wip]` in progress · `[x]` done · `[f]` failed/blocked (always with a note)
 >
@@ -17,7 +18,7 @@ Drop runs only on Replit and only in a browser, with its limits enforced only on
 This plan rebuilds it as an iPhone app on the App Store, backed by a small API on Vercel and Supabase for the database and sign-in, following the approved PRD.
 The rules live once, on the server and in shared code, so a later Android app reuses them.
 
-**Implications:** Drop becomes an iPhone app; there is no web version, and the Replit web app stops on the App Store release date.
+**Implications:** Drop becomes an iPhone app built in a new repository, `dropapp`; there is no web version, and the Replit web app stops on the App Store release date, after which drop-v2 is archived.
 Sign-in is Sign in with Apple or Google; existing accounts and journal entries are not carried over, the question list is.
 New: a one-time agreement to send writing to Anthropic's AI, account deletion in Profile, and a public privacy policy page.
 The display name and analysis favorites are removed, and the app gets a new visual design.
@@ -27,7 +28,7 @@ The display name and analysis favorites are removed, and the app gets a new visu
 The product contract is the PRD.
 The app as built cannot meet it: it is a browser app tied to Replit, its AI replies depend on a long-lived server, its rules live in the browser, and it has no consent step, account deletion or privacy policy, which the App Store requires.
 
-Verified against the tree on 2026-12-13 (no commit to `server/`, `client/`, `shared/`, `scripts/`, `tests/` or `package.json` since the plan's first commit):
+Verified against drop-v2's tree on 2026-12-13 (no commit to `server/`, `client/`, `shared/`, `scripts/`, `tests/` or `package.json` since the plan's first commit):
 
 **Web only, no App Store prerequisites**
 
@@ -91,7 +92,7 @@ Verified against the tree on 2026-12-13 (no commit to `server/`, `client/`, `sha
 
 **Shape**
 
-- One repo, pnpm workspaces (Q14): `apps/mobile` (Expo, React Native, TypeScript), `apps/api` (Hono on Vercel, Q13), `packages/core`, `packages/api-client`. The old app moves to `legacy/` until it is deleted (Q29).
+- A new repository, `dropapp` (Q29), with pnpm workspaces (Q14): `apps/mobile` (Expo, React Native, TypeScript), `apps/api` (Hono on Vercel, Q13), `packages/core`, `packages/api-client`. It holds no Replit code from its first commit.
 - The API is the only path to data. It serves `/api/v1` and the static privacy page at `/privacy` from one Vercel project (Q17). There is no web UI, and the Supabase Data API is off (R35).
 - Every request carries a Supabase access token as `Authorization: Bearer`, checked by one `requireUser` function (R1).
 - Business rules live in `packages/core` (pure TypeScript; no React Native, Expo, Hono or Node APIs): schemas, exchange counting, date and question-of-the-day functions, analysis selection, error codes, stream events.
@@ -99,7 +100,7 @@ Verified against the tree on 2026-12-13 (no commit to `server/`, `client/`, `sha
 - Data access is Drizzle against Supabase Postgres, server-only, through the transaction-mode pooler. SQL migrations are the schema's source of truth; Drizzle mirrors them (G9). Every multi-statement write is one transaction under the person's lock (R34).
 - Supabase Auth owns identity: Apple and Google through native sign-in and `signInWithIdToken` (R28). An account exists once the person agrees (R20).
 - The app's behavior is built and tested on plain screens first (Phase 7); the design system styles them once Luke approves it (Phase 8, Q7).
-- Old code is deleted at the end, not kept alongside.
+- drop-v2 is not changed: it keeps running as the Replit app until release day, then is archived read-only on GitHub (Phase 12).
 
 **Alternatives that lost**
 
@@ -110,6 +111,7 @@ Verified against the tree on 2026-12-13 (no commit to `server/`, `client/`, `sha
 - Browser OAuth for Google (`signInWithOAuth` in an auth session): a browser sheet showing the Supabase host instead of the native Google sheet (Q20).
 - A join table linking drops to analyses: a nullable `drops.analysis_id` gives "at most one analysis per drop" by shape and one partial index for the unanalyzed read.
 - An advisory lock as the analysis guard: replaced by a stored generating state, which a second device must be able to read anyway.
+- Rebuilding inside drop-v2 beside the old app: Luke chose a fresh repository (Q29), so the two never share a root `package.json`.
 - Vercel Pro for hourly jobs: Luke chose Hobby (Q22); R33 retries without waiting for cron where it can.
 
 **Before**
@@ -348,7 +350,7 @@ erDiagram
 | R21 | Errors are JSON with a `code` from one enum in `packages/core` (`day_changed`, `already_dropped`, `limit_reached`, `reply_pending`, `not_enough_drops`, `analysis_in_progress`, `rate_limited`, `consent_required`, `deletion_failed`, and so on); clients branch on the code, not the status. A stream sends JSON-encoded `delta` events, then one `saved` or `error` event. | |
 | R22 | Test seams exist only outside production; each is honored, and the test route registered, only when `NODE_ENV` is not `production` and `VERCEL` is unset.<br>Server: model and Apple REST base-URL overrides pointing at local stubs; a test clock (injected in-process for integration tests, a settable offset through `POST /api/v1/test/clock` for e2e); the opportunistic job trigger off unless a test turns it on; the stub Apple issuer's provider name counted as Apple.<br>Identities: every test identity is minted by `signInWithIdToken` with a token from one of two stub issuers on the test Auth server (Q24), one standing in for Apple and one for Google. The stub issuers exist only in the test Auth configuration, never in `supabase/config.toml`.<br>App: the `e2e` EAS profile sets `EXPO_PUBLIC_E2E=1`, which enables session injection by deep link, stubs the Apple credential check as authorized, and points the app at the local API; the release bundle contains none of that code. | |
 | R23 | Environment variables are the ones in the environment table, validated at boot by one schema; a missing one fails loudly, and there are no fallback secrets. The runtime connects as `postgres` through the Supavisor transaction-mode pooler with prepared statements off; migrations use the direct URL. The app's EAS environment holds only public values; no server secret reaches the app bundle. The Supabase service-role key is never in the repo, Vercel or EAS. | |
-| R24 | Apple and Google are the only sign-ins: the hosted Auth projects enable exactly those two providers with no extra ID-token issuer, have email, phone and anonymous sign-in disabled and email confirmation on, and Google's "Skip nonce check" on (its native iOS sign-in carries a nonce the app cannot read). Local `supabase/config.toml` matches. Email confirmation matters because Supabase Auth treats every provider email as verified for linking when confirmation is off ([`linking.go`](https://github.com/supabase/auth/blob/master/internal/models/linking.go)). | FR-5.b, FR-5.g, FR-5.h |
+| R24 | Apple and Google are the only sign-ins people can use: the production Auth project enables exactly those two providers with no extra ID-token issuer and has email, phone and anonymous sign-in disabled. The Preview project matches, except that it also allows password sign-in for test users the operator creates, with public email sign-up refused (Q28). Both have email confirmation on and Google's "Skip nonce check" on (its native iOS sign-in carries a nonce the app cannot read). Local `supabase/config.toml` matches. Email confirmation matters because Supabase Auth treats every provider email as verified for linking when confirmation is off ([`linking.go`](https://github.com/supabase/auth/blob/master/internal/models/linking.go)). | FR-5.b, FR-5.g, FR-5.h |
 | R25 | Coach and analysis use `claude-sonnet-5-5`, set in one config value. | |
 | R26 | Lists are bounded: the feed pages by a `(local_date)` cursor, 30 per page, with question text joined in the same query; the analysis list selects date and summary only; the 10 conversations for an analysis load in one query; the conversation poll reads only the pending state, exchanges used and the latest message id. | FR-3.a, FR-4.j |
 | R27 | Schema constraints: `not null` throughout except the columns the rules leave empty; `check` on `role`, `status` and `key_points` length; a person message has no `reply_to`; `unique (position)` on questions. Deleting an auth user cascades to their account, Apple token, drops and analyses, and from drops to messages; `messages.reply_to` cascades too. | FR-6.d |
@@ -450,7 +452,7 @@ The metric queries and the jobs are batch work and are not index-gated.
 
 ## Relevant files
 
-### Existing (verified 2026-12-13)
+### Existing in drop-v2 (verified 2026-12-13)
 
 - `docs/prd/core-product.md` - the product contract; every live FR and C id is covered below.
 - `shared/schema.ts` - current Drizzle schema; source for the new schema.
@@ -461,11 +463,14 @@ The metric queries and the jobs are batch work and are not index-gated.
 - `client/src/pages/*.tsx`, `client/src/components/*.tsx`, `client/src/hooks/*.ts` - today's web screens and hooks; reference for behavior only, not ported.
 - `docs/design/prototypes/core-product.html`, `core-product-brief.md` - today's design, kept as reference.
 - `docs/design/prototypes/direction-b-clearing.html` and `assets/clearing/` - the Clearing direction, the candidate for Q7 (in the working tree, not yet committed or approved).
-- Root `package.json`, `package-lock.json`, `.replit`, `server/`, `client/`, `shared/`, `lib/`, `types/`, `tests/`, `migrations/`, `scripts/`, `attached_assets/`, `.cursor/`, `replit.md`, `generated-icon.png` and the root configs (`vite.config.ts`, `drizzle.config.ts`, `jest.config*.ts`, `jest.config.simple.js`, `tsconfig.json`, `tsconfig.test.json`, `postcss.config.js`, `components.json`, `tailwind.config.ts`) - move to `legacy/` in Phase 2 (Q29) and are deleted in Phase 12.
-- `.github/workflows/integration-tests.yml` - deleted in Phase 2; the new CI workflow replaces it.
-- `tasks/*.md` - historical; keep `prd-eval-system.md`, delete the rest in Phase 12.
+- `docs/design/ios-design-principles.md` and the other direction prototypes (`direction-a-ember.html`, `direction-c-kindred.html`, `directions-brief.md`) - design inputs (in the working tree, not yet committed).
+- Everything else in drop-v2 (the Replit app, its tests, `tasks/`, `.github/workflows/`) - stays as is and is archived with the repository in Phase 12; nothing of it is copied to `dropapp`.
 
-### New
+### Carried from drop-v2 into dropapp (Phase 2)
+
+- `docs/prd/core-product.md`, this plan, and `docs/design/` (prototype candidates, the principles doc, and the design system once approved), each recorded with the drop-v2 commit it came from.
+
+### New in dropapp
 
 - `apps/mobile/` - the Expo app: `app.config.ts`, `eas.json` (development, e2e, production profiles), screens, session handling, Maestro flows under `apps/mobile/e2e/`.
 - `apps/api/` - the Hono API: `/api/v1` handlers, server-only data layer, model and Apple services, the job route, `public/privacy/index.html`, `vercel.json`.
@@ -474,7 +479,7 @@ The metric queries and the jobs are batch work and are not index-gated.
 - `supabase/` - `config.toml`, SQL migrations (schema, RLS, grants), the exported question seed, and `queries/` holding the two metric queries.
 - `apps/api/test/stubs/` - the stub model server, stub Apple REST server, stub ID-token issuers and the test Auth configuration (R22, Q24).
 - `docs/design/` design system - written and approved before Phase 8 (Q7).
-- `README.md`, `AGENTS.md` - setup, commands, the environment table, deploy and release notes.
+- `README.md`, `AGENTS.md` - setup, commands, the environment table, deploy and release notes, and where the carried files came from.
 - `.env.example` - every variable in the environment table, without values.
 
 ## Questionables
@@ -540,29 +545,33 @@ The metric queries and the jobs are batch work and are not index-gated.
 - **Q27 (Luke):** Apple Developer Program enrolment as an individual or an organization?
   **Decision (2026-12-13, Luke):** an Organization; the App Store seller name is the organization's legal entity name. D-U-N-S and legal-entity verification are Phase 0 tasks.
 - **Q28:** How do automated smokes get a session on the hosted projects, where email sign-in is off and real Apple and Google tokens cannot be scripted? Options: (a) the Preview project alone allows password sign-in for users the operator creates with the service-role key (public sign-up stays off); P1c and P3 run on Preview; Production is proven by the TestFlight checks (P1, P1a, P1b) / (b) Production also allows password sign-in for one operator-created smoke user / (c) mint access tokens with the project's JWT signing key. Recommendation: (a), because Production keeps exactly two sign-in methods (R24) and no hand-minted tokens exist.
-- **Q29 (Luke):** How do the new workspace and the old app share the repo root until release? The new workspace needs the root `package.json`, while `.replit` builds the old app from the root. Options: (a) Phase 2 moves the old app into `legacy/` and deletes its CI workflow, provided Luke confirms the Replit deployment does not rebuild from this repository's `main` / (b) build the new workspace under `next/` and move it to the root in Phase 12. Recommendation: (a), because the final layout exists from the start; if Replit does rebuild from `main`, choose (b).
+  **Decision (2026-12-13, Luke):** (a): password sign-in on the Preview project only, for operator-created test users; Production stays Apple and Google only, proven by G0c and P1d.
+- **Q29 (Luke):** Where is the rebuild built? Options: (a) inside drop-v2 beside the old app / (b) a new repository.
+  **Decision (2026-12-13, Luke):** (b) a new repository named `dropapp`, starting from scratch. Phase 0 creates it, Phase 2 seeds it with the PRD, this plan and `docs/design/` from drop-v2, and drop-v2 is archived read-only after the Replit shutdown (Phase 12).
 - **Q30 (Luke):** Cost-limit values (R18)? Recommendation: 30 coach or analysis attempts per person per hour (unchanged), 10 analysis attempts per person per day, and a global daily budget of 5,000,000 tokens with an Anthropic workspace spend limit of $100 a month in Production and $20 in Preview. These bound a runaway or abusive account at roughly a day's budget; the numbers are a cost choice only Luke can make.
+  **Decision (2026-12-13, Luke):** tighter limits: per person 20 coach or analysis attempts per hour and 5 analysis attempts per day; overall 1,000,000 model tokens per day; Anthropic workspace spend limits of $25 a month in Production and $10 a month in Preview.
 
 ## Phases
 
 - Phase 1 is independent of Phase 0.
-- Phase 0 blocks G5 (needs the Xcode install), V1 (needs the Vercel project) and Phases 9 to 11.
+- Phase 0 blocks Phase 2 (needs the `dropapp` repository), G5 (needs the Xcode install), V1 (needs the Vercel project) and Phases 9 to 11.
 - Phases 2 to 7 need only local Supabase; H1 (end of Phase 5) needs the Preview project from Phase 0.
 - Phase 6 is independent of Phases 4 and 5 and could run in parallel once Phase 2 exists.
 - Phase 7 needs Phases 4 and 5. Its screens are plain and independent of each other, so they could run in parallel.
 - Phase 8 waits for Luke's approval of the design system (Q7); it can start any time after Phase 7.
-- Phase 12 removes the old code after release.
+- Phase 12 archives drop-v2 after release.
 
 ### Phase 0 - Accounts and credentials (human)
 
+- [ ] Create the `dropapp` repository on GitHub; Luke chooses its visibility. If it is private, PR captures are attached by browser upload, because the `qa-assets` raw-URL strategy renders only for public repositories.
 - [ ] Obtain a D-U-N-S number registered to the organization's legal entity (lead time: up to 5 business days from D&B, then up to 2 business days before Apple sees it; start first).
 - [ ] Enrol in the Apple Developer Program as an Organization under the legal entity name and complete Apple's legal-entity verification (Q27); the App Store seller name will be the organization's.
 - [ ] Register the bundle id with the Sign in with Apple capability; create the App Store Connect app record; put its Apple ID in `eas.json` as `ascAppId`.
 - [ ] Create a Sign in with Apple key; record the key id, team id and `.p8` contents.
 - [ ] In Google Cloud: an OAuth client of type iOS for the bundle id, plus a web client if the library is configured with one; publish the OAuth consent screen.
-- [ ] Create two Supabase projects (production and preview) in one region. In both: Apple and Google configured per R24, Data API disabled (R35). On Preview only, per Q28.
-- [ ] Create the Vercel project on Hobby (Q22), with its function region next to the Supabase region; link the repo; keep Deployment Protection on for Preview and create a Protection Bypass for Automation secret.
-- [ ] Create one Anthropic workspace and key for Preview and one for Production, each with a monthly spend limit (Q30).
+- [ ] Create two Supabase projects (production and preview) in one region. In both: Apple and Google configured per R24, Data API disabled (R35). On Preview only: password sign-in for operator-created test users, with public email sign-up refused (Q28).
+- [ ] Create the Vercel project on Hobby (Q22), with its function region next to the Supabase region; link the `dropapp` repository; keep Deployment Protection on for Preview and create a Protection Bypass for Automation secret.
+- [ ] Create one Anthropic workspace and key for Preview and one for Production, with monthly spend limits of $10 and $25 (Q30).
 - [ ] Create the Expo account and EAS project; let EAS manage the distribution certificate and provisioning profile.
 - [ ] On the build Mac: Xcode 27.1 or later (ships the iOS 27 SDK; EAS's SDK 58 image uses 27.1), the iOS 27 and iOS 26 simulator runtimes, Docker, a Java runtime and Maestro.
 - [ ] Generate `TOKEN_ENCRYPTION_KEY` and `CRON_SECRET`; put every server value from the environment table in Vercel (Preview and Production) and the public app values in EAS; never in the repo.
@@ -571,29 +580,32 @@ The metric queries and the jobs are batch work and are not index-gated.
 
 - [ ] **G0a** `vercel env ls` shows, for Preview and Production, every API variable in the environment table, and EAS's environment shows only the `EXPO_PUBLIC_*` variables.
 - [ ] **G0b** `eas whoami` succeeds, `eas.json` holds a numeric `ascAppId`, and the Apple Developer account shows an active Organization membership.
-- [ ] **G0c** Both Auth projects' settings, read through the Supabase Management API, show exactly Apple and Google enabled with the expected client ids, no extra ID-token issuer and no Keycloak URL, Google's nonce check skipped, email, phone and anonymous sign-in disabled, email confirmation on, and the Data API disabled.
+- [ ] **G0c** The production Auth project's settings, read through the Supabase Management API, show exactly Apple and Google enabled with the expected client ids, no extra ID-token issuer and no Keycloak URL, Google's nonce check skipped, email, phone and anonymous sign-in disabled, email confirmation on, and the Data API disabled; the Preview project's show the same except password sign-in enabled with public sign-up refused.
+- [ ] **G0f** `gh repo view <owner>/dropapp` succeeds, and its visibility is recorded in the plan's Notes.
 - [ ] **G0d** `xcodebuild -version` reports 27.1 or later; `xcrun simctl list runtimes` lists iOS 27 and iOS 26; `docker info` and `maestro --version` succeed.
 
 ### Phase 1 - Replit question export and archive (human)
 
 - [ ] From Replit: take one private `pg_dump` and store it outside the repo.
-- [ ] Export the active questions in id order (the order today's app serves unused questions) to `supabase/seed/questions.sql`.
+- [ ] Export the active questions in id order (the order today's app serves unused questions) to a `questions.sql` file kept outside both repositories until Phase 2 commits it.
 
 **Validation gate**
 
-- [ ] **G0e** `supabase/seed/questions.sql` exists, its row count matches the count of active questions the export reported, and it writes only the `questions` table.
+- [ ] **G0e** The `questions.sql` export exists, its row count matches the count of active questions the export reported, and it writes only the `questions` table.
 
 Phase 9 cannot start before this gate passes. Until then, tests use a fixture list.
 
 ### Phase 2 - Workspace and skeleton
 
-- [ ] Per Q29: move the old app into `legacy/` and delete `.github/workflows/integration-tests.yml`.
+- [ ] Seed `dropapp` with `docs/prd/core-product.md`, the approved plan and `docs/design/` from drop-v2, in one commit whose message names the drop-v2 commit each file came from; from then on, plan amendments are made in `dropapp`.
+- [ ] Commit the question export as `supabase/seed/questions.sql` once Phase 1 has produced it.
 - [ ] Create the pnpm workspace with `apps/mobile` (Expo SDK 58, Expo Router, iOS deployment target 26.0), `apps/api` (Hono), `packages/core`, `packages/api-client`; strict TypeScript, ESLint, Vitest for core and API, Jest with `jest-expo` for the app.
 - [ ] Add `supabase/` with local config matching R24 and the pooler on in transaction mode; `pnpm db:start` runs local Supabase.
 - [ ] Add env validation (R23), `GET /api/v1/health`, a local Node entry for tests and e2e, and `vercel.json` with the 300 s maximum duration.
 - [ ] `packages/api-client`: the stream parser for `delta`, `saved` and `error` events, taking an injected `fetch`.
 - [ ] Add `eas.json` profiles: development, e2e (simulator, `EXPO_PUBLIC_E2E=1`), production.
 - [ ] Add the CI workflow: install, typecheck, lint, unit, API integration against local Supabase (once through the transaction-mode pooler), API build, iOS bundle export.
+- [ ] CI check `pnpm check:no-replit`: `git grep -il replit -- . ':!plans' ':!docs'` returns nothing.
 - [ ] Lint rule: `packages/core` and `packages/api-client` may not import `react-native`, `expo*`, `hono`, `node:*` or `apps/*`.
 
 **Validation gate**
@@ -604,6 +616,7 @@ Phase 9 cannot start before this gate passes. Until then, tests use a fixture li
 - [ ] **G4** Mutants for the lint rule: add `import "react-native"`, then `import "hono"`, to `packages/core`; `pnpm lint` must fail under each.
 - [ ] **G5** `pnpm --filter mobile ios:dev` builds and installs the development build on the iOS 27 simulator, and `maestro test apps/mobile/e2e/smoke-health.yaml` sees the local API's health status on the launch screen.
 - [ ] **G6** The stream parser, fed a body split mid-event and mid multi-byte character, yields the deltas in order and exactly one terminal event; a body that ends without a terminal event yields an incomplete-stream result.
+- [ ] **G6b** The carried files in `dropapp` are byte-identical to drop-v2 at the commits the seed commit names, and `pnpm check:no-replit` passes in CI. Mutant: add a `.replit` file; the CI check must fail.
 
 ### Phase 3 - Schema and data layer
 
@@ -772,7 +785,7 @@ Starts when `docs/design/` holds the design system with a `Status: Approved` lin
 
 - [ ] **E1** `pnpm e2e:layout` on the 375 pt and 440 pt simulators finds every visible element within the screen width and the safe area, and on Today and the conversation with the keyboard up, the text field and its submit or send control above the keyboard. Mutant: remove the safe-area padding from the shared screen container; the check must fail.
 - [ ] **E2** `pnpm test:e2e:ios` passes the full Phase 7 suite on the styled screens on the iOS 27 and iOS 26 runtimes.
-- [ ] **E3** The U1 GIF is hosted on the `qa-assets` branch and its raw URL returns 200 with an image content type; screenshots of every screen at both sizes match the approved design system on review.
+- [ ] **E3** If `dropapp` is public, the U1 GIF is on its `qa-assets` branch and the raw URL returns 200 with an image content type; if private, the GIF is attached to the PR by browser upload; screenshots of every screen at both sizes match the approved design system on review.
 
 ### Phase 9 - Hosted deploy and TestFlight
 
@@ -787,7 +800,7 @@ Starts when `docs/design/` holds the design system with a `Status: Approved` lin
 - [ ] **P1a** On the TestFlight build, on an iOS 27 and an iOS 26 iPhone, Sign in with Apple completes once sharing the email and once hiding it; the hidden-email account's Profile shows the relay address (manual).
 - [ ] **P1b** On the TestFlight build, deleting an account reached with Apple removes Drop from that Apple ID's Sign in with Apple list within 24 hours (manual, in the Apple ID's Sign in with Apple settings).
 - [ ] **P1c** `pnpm smoke:disconnect` against the Preview deployment disconnects after the first reply delta and after an analysis request, then polls until the whole reply and the analysis are saved.
-- [ ] **P1d** On both hosted Auth projects, a sign-up request with the public key by email, phone or anonymously is refused, and a request to the project's REST endpoint with the anon key gets no data.
+- [ ] **P1d** On both hosted Auth projects, a sign-up request with the public key by email, phone or anonymously is refused, and a request to the project's REST endpoint with the anon key gets no data; on Production, a password sign-in for an existing user is refused. Mutant: point the password case at Preview, where it is allowed; the check must fail.
 - [ ] **P3** `pnpm smoke:hosted` against Preview agrees, creates a drop, receives a real streamed coach reply, with 3 drops creates a real analysis, then deletes the account and confirms its token gets 401.
 - [ ] **P4** `GET /api/v1/health` returns 200 on production; the Vercel logs read within the hour of the smoke, and the Preview project's Postgres logs after a forced constraint violation on a drop, contain no journal text.
 - [ ] **P5** `pnpm metric:return` runs against production and prints a number or 'no cohort yet'.
@@ -824,24 +837,24 @@ Starts only when gates S0a and S0b pass.
 - [ ] **P6** On the release date, `GET /today` on production with `X-Time-Zone: America/Los_Angeles`, by a TestFlight account that has agreed, returns question 1 of the export; the App Store listing is live; and the Replit URL no longer serves the app (human-confirmed).
 - [ ] **E2r** Gate E2 passes again on the two newest major iOS versions as of the release date.
 
-### Phase 12 - Remove the old app and document
+### Phase 12 - Archive drop-v2 and document
 
-- [ ] Delete `legacy/`, the completed files under `tasks/` (keep `prd-eval-system.md`), and any old file Phase 2 left at the root.
+- [ ] Human: once the Replit deployment is stopped (P6) and the question export is confirmed (G0e, P2), archive drop-v2 on GitHub (read-only). Its code, history and `tasks/` stay readable there.
 - [ ] Write `README.md` and `AGENTS.md`: setup, commands, the environment table, test strategy, e2e location (Q16), deploy, TestFlight and release steps, and the `packages/core` import rule.
 
 **Validation gate**
 
-- [ ] **G10** `git grep -il replit -- . ':!plans' ':!docs/prd' ':!docs/design/prototypes/core-product.html' ':!docs/design/prototypes/core-product-brief.md'` returns nothing. Mutant: re-add `.replit`; the check must fail.
+- [ ] **G10** `gh repo view <owner>/drop-v2 --json isArchived` reports true, dated after P6.
 - [ ] **G11** `pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm test:integration && pnpm build` pass on a clean checkout and in CI, and `pnpm test:e2e:ios` passes on the build Mac (Q16).
-- [ ] **G12** A clean clone following only `README.md` reaches the app running on the simulator against a local API.
+- [ ] **G12** A clean clone of `dropapp` following only `README.md` reaches the app running on the simulator against a local API.
 
 ## Proof of work
 
 - **Idioms.** This is a rebuild, so behavior gets plain assertions on observable results. Every negative, security or absence claim carries its named mutant in the gate line, and the test must be watched failing under it. No failing-test-first claims: no bug is fixed against the base branch.
 - **Suites that must be green:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (core unit tests and app component tests), `pnpm test:integration` (API handlers against local Supabase), `pnpm test:e2e:ios` (Maestro on the iOS simulator, Q15, Q16), `pnpm build`.
 - **Real dependencies.** Supabase is real in every integration and e2e test (local stack). The model and Apple's REST API are stubbed locally because they are nondeterministic, billed or need real accounts; H1, P1c and P3 exercise the hosted database and the real model on Vercel, and one opt-in local test runs when `ANTHROPIC_API_KEY` is set. Real Apple and Google sign-in run only on installed builds (A3, P1, P1a), as the PRD requires.
-- **Old suite.** The Jest suite moves to `legacy/` and is deleted, not kept green.
-- **PR evidence.** Example JSON for every `/api/v1` endpoint from the running API with one-line field semantics; the U1 GIF on the `qa-assets` branch (the repo is public); the Maestro report; the mutant list with the observed failure for each.
+- **Old suite.** drop-v2's Jest suite is not carried over; it stays in the archived repository.
+- **PR evidence.** Example JSON for every `/api/v1` endpoint from the running API with one-line field semantics; the U1 GIF (on `qa-assets` if `dropapp` is public, otherwise by browser upload, per E3); the Maestro report; the mutant list with the observed failure for each.
 
 ## Requirements coverage
 
@@ -937,6 +950,7 @@ Gate text is copied verbatim from the phases.
 - **2026-12-13** (Claude, session 01KUT551Vqhevc1ar6jzpKaw): retargeted from a Next.js web app to a native iPhone app against PRD 9ddb261 (amending ed29ce0), per Luke's decisions Q8 to Q12.
 - **2026-12-13** (Claude, same session): recorded Luke's decisions on Q13 to Q27 (Q26 deferred to Phase 10).
 - **2026-12-13** (Claude, same session): folded adversarial review round 1. Main changes: job route on GET with durable `job_runs` and a lease; person lock on every write; Data API off; `drops.analysis_id` replaces the join table; token-budget cost limits and per-environment Anthropic workspaces; stream recovery and message idempotency; token refresh; hosted spike H1; app behavior split from styling (Phases 7 and 8); environment table; Luke's decision to stay on Hobby at release. Opened Q28 to Q30.
+- **2026-12-13** (Claude, same session): recorded Luke's decisions on Q28 to Q30. The rebuild moves to a new `dropapp` repository (Phase 0 creates it, Phase 2 seeds it, Phase 12 archives drop-v2); Preview-only password sign-in for smoke tests; tighter cost limits.
 
 ## Notes
 
@@ -1002,6 +1016,6 @@ It must be run by the PRD's approver (Luke) or a delegate who did not write this
 
 **Constraints**
 
-- The repo is public; no secrets, emails or journal content in commits, fixtures or PR evidence.
-- Not verified while writing: whether GitHub-hosted macOS runners can run Docker (Q16); whether the Supabase CLI can configure extra ID-token issuers (Q24); whether SQL deletion of `auth.users` behaves like the admin API (Q21, proven by D0 and H1); whether Supabase lets the runtime role set `log_error_verbosity` and `log_min_error_statement` (B23, P4; if not, the plan is amended); whether the Supabase session fits one Keychain value (Phase 7 task); whether the Replit deployment rebuilds from `main` (Q29). No Xcode is installed on the planning machine, so no simulator command here has been run.
+- drop-v2 is public and `dropapp`'s visibility is Luke's choice; neither holds secrets, emails or journal content in commits, fixtures or PR evidence.
+- Not verified while writing: whether GitHub-hosted macOS runners can run Docker (Q16); whether the Supabase CLI can configure extra ID-token issuers (Q24); whether SQL deletion of `auth.users` behaves like the admin API (Q21, proven by D0 and H1); whether Supabase lets the runtime role set `log_error_verbosity` and `log_min_error_statement` (B23, P4; if not, the plan is amended); whether the Supabase session fits one Keychain value (Phase 7 task); whether Supabase can refuse public email sign-up on Preview while still accepting new Apple and Google users there (Q28, G0c; if not, the plan is amended). No Xcode is installed on the planning machine, so no simulator command here has been run.
 - The plan was written without running the existing test suite (dependencies not installed); nothing here depends on its state.
