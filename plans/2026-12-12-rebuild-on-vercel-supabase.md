@@ -3,7 +3,7 @@
 > **Status:** In review
 > **Tracking issue:** lukelin10/drop-v2#2 · **Created:** 2026-12-12 · **Last amended:** 2026-12-13 (see Amendments)
 > **PRD:** [docs/prd/core-product.md](../docs/prd/core-product.md) · version 9ddb261
-> **Home:** this plan and its PR live in drop-v2 until approved. When Phase 2 starts, the approved plan is copied into the new `dropapp` repository (Q29) and later amendments happen there.
+> **Home:** this plan and its PR (drop-v2 #3) are the source of truth until approved. A seed PR in `lukelin10/dropapp` (Q29) carries a copy before approval, at Luke's request; when Phase 2 starts, that copy is replaced with the approved version and later amendments happen in `dropapp`.
 >
 > Markers: `[ ]` idle · `[wip]` in progress · `[x]` done · `[f]` failed/blocked (always with a note)
 >
@@ -485,14 +485,12 @@ The metric queries are batch work and are not index-gated.
 - `server/services/anthropic.ts` - coach system prompt to port per R12.
 - `server/services/analysisLLM.ts`, `server/services/analysisService.ts` - analysis prompt and parsing to port; guards and retries replaced by R14, R18.
 - `client/src/pages/*.tsx`, `client/src/components/*.tsx`, `client/src/hooks/*.ts` - today's web screens and hooks; reference for behavior only, not ported.
-- `docs/design/prototypes/core-product.html`, `core-product-brief.md` - today's design, kept as reference.
-- `docs/design/prototypes/direction-b-clearing.html` and `assets/clearing/` - the Clearing direction, the candidate for Q7 (in the working tree, not yet committed or approved).
-- `docs/design/ios-design-principles.md` and the other direction prototypes (`direction-a-ember.html`, `direction-c-kindred.html`, `directions-brief.md`) - design inputs (in the working tree, not yet committed).
+- `docs/design/` - today's design (`prototypes/core-product.html`, `core-product-brief.md`, committed) and the uncommitted design inputs (the three direction prototypes with `assets/`, `directions-brief.md`, `ios-design-principles.md`); the Clearing direction (`direction-b-clearing.html`) is the Q7 candidate. All of it starts in `dropapp` with the seed PR, without drop-v2 provenance (Luke, 2026-12-13).
 - Everything else in drop-v2 (the Replit app, its tests, `tasks/`, `.github/workflows/`) - stays as is and is archived with the repository in Phase 12; nothing of it is copied to `dropapp`.
 
 ### Carried from drop-v2 into dropapp (Phase 2)
 
-- `docs/prd/core-product.md`, this plan, and `docs/design/` (prototype candidates, the principles doc, and the design system once approved), each recorded with the drop-v2 commit it came from.
+- `docs/prd/core-product.md` and this plan, each recorded with the drop-v2 commit it came from. `docs/design/` is not carried with provenance; it starts in `dropapp` as new files in the seed PR.
 
 ### New in dropapp
 
@@ -503,7 +501,7 @@ The metric queries are batch work and are not index-gated.
 - `supabase/` - `config.toml`, SQL migrations (schema, RLS, grants, the lease row), the exported question seed, and `queries/` holding the two metric queries.
 - `scripts/` - `db-migrate-hosted.ts` (the one way hosted databases are migrated), `check-no-replit.sh`, `check-bundle.ts`, the smoke scripts.
 - `apps/api/test/stubs/` - the stub model server, stub Apple REST server, stub ID-token issuers and the test Auth configuration (R22, Q24).
-- `docs/design/` - after Phase 2, design work continues here in `dropapp`; the design system file carries a `Status: Approved` line, and the commit that set it is recorded in the plan's Notes before Phase 8 (Q7).
+- `docs/design/` - added by the seed PR (prototypes, assets, the directions brief and the principles doc); design work continues here in `dropapp`; the design system file carries a `Status: Approved` line, and the commit that set it is recorded in the plan's Notes before Phase 8 (Q7).
 - `README.md`, `AGENTS.md` - created in Phase 2 and finished in Phase 12: setup, commands, the environment table, deploy and release notes, and where the carried files came from.
 - `.env.example` - every variable in the environment table, without values.
 
@@ -600,6 +598,7 @@ The metric queries are batch work and are not index-gated.
 
 ### Phase 0a - Repository, services and build Mac (human)
 
+- [ ] Luke: decide whether to upgrade to GitHub Pro (or make `dropapp` public) so `main` can be protected by a ruleset; until then `main` is unprotected (Notes).
 - [ ] Create the `dropapp` repository on GitHub; Luke chooses its visibility. If it is private, PR captures are attached by browser upload, because the `qa-assets` raw-URL strategy renders only for public repositories.
 - [ ] Create two Supabase projects (production and preview) in one region, both on Free (Q32), each in its own Supabase organization, because a Pro plan applies to a whole organization and only Production moves to Pro. In both: Data API disabled (R35), Realtime's "Allow public access to channels" off, Auth audit logs not written to the database, email, phone and anonymous sign-in disabled except Preview's password sign-in for operator-created test users with public sign-up refused (Q28).
 - [ ] Create the Vercel project on Hobby (Q22), with its function region next to the Supabase region; link the `dropapp` repository with Root Directory `apps/api` and source files outside it included in the build; keep Deployment Protection on for Preview, Git fork protection on, and create a Protection Bypass for Automation secret. Add the one WAF rate-limit rule Hobby allows: every path, key IP, 120 requests per 60 s fixed window, action 429.
@@ -645,8 +644,7 @@ Phase 9 cannot start before this gate passes. Until then, tests use a fixture li
 
 ### Phase 2 - Workspace and skeleton
 
-- [ ] In drop-v2, commit any `docs/design/` file not yet committed, through a PR to `main`, so every carried file has a source commit there.
-- [ ] Seed `dropapp` with `docs/prd/core-product.md`, the approved plan and `docs/design/` from drop-v2, in one commit whose message names the drop-v2 commit each file came from; from then on, plan amendments are made in `dropapp`.
+- [ ] The seed PR (opened before plan approval, at Luke's request) adds `docs/prd/core-product.md` and this plan from named drop-v2 commits, and `docs/design/` as new files; its commit message names the drop-v2 commit for each carried file. When Phase 2 starts, the plan copy is replaced with the approved version from drop-v2 #3; from then on, plan amendments are made in `dropapp`.
 - [ ] Open a tracking issue in `dropapp`, point the plan header at it, and link it from drop-v2#2, then close drop-v2#2.
 - [ ] Put the recorded EAS project id in `app.config.ts`, and the App Store Connect Apple ID in `eas.json` as `ascAppId` once Phase 0b has recorded it.
 - [ ] Create `README.md` and `AGENTS.md` with setup and commands.
@@ -671,7 +669,7 @@ Phase 9 cannot start before this gate passes. Until then, tests use a fixture li
 - [ ] **G4** Mutants for the lint rule: add `import "react-native"`, then `import "hono"`, to `packages/core`; then import `hono/streaming` in a route file; `pnpm lint` must fail under each.
 - [ ] **G5** `pnpm --filter mobile ios:dev` builds and installs the development build on the iOS 27 simulator, and `maestro test apps/mobile/e2e/smoke-health.yaml` sees the local API's health status on the launch screen.
 - [ ] **G6** The stream parser, fed a body split mid-event and mid multi-byte character, yields the deltas in order and exactly one terminal event; a body that ends without a terminal event yields an incomplete-stream result.
-- [ ] **G6b** The carried files in `dropapp` are byte-identical to drop-v2 at the commits the seed commit names (not drop-v2's later state), and `pnpm check:no-replit` passes in CI. Mutants: add a `.replit` file; add a line importing `@replit/vite-plugin-cartographer` to an `apps/api` file; the CI check must fail under each.
+- [ ] **G6b** `docs/prd/core-product.md` and the plan in `dropapp` are byte-identical to drop-v2 at the commits the seed commit names (the plan at its approved version, not drop-v2's later state), and `pnpm check:no-replit` passes in CI. Mutants: add a `.replit` file; add a line importing `@replit/vite-plugin-cartographer` to an `apps/api` file; the CI check must fail under each.
 - [ ] **G6c** `app.config.ts` holds the EAS project id recorded in Phase 0a, and once Phase 0b is done, `eas.json` holds the recorded numeric `ascAppId`.
 - [ ] **G6d** `pnpm check:secrets` finds no empty value in the operator secret source, no `pending` value except the Apple variables before Phase 0b, no value equal to any EAS value other than the Supabase URL and anon key, and different Preview and Production `TOKEN_ENCRYPTION_KEY` and `CRON_SECRET`; it is re-run in Phase 9. Mutants: make the two `CRON_SECRET` values equal; set `CRON_SECRET` to `pending`; the check must fail under each.
 
@@ -1023,6 +1021,7 @@ Gate text is copied verbatim from the phases.
 - **2026-12-13** (Claude, same session): folded adversarial review round 3. Main changes: `pending` Apple values so deployments run before Phase 0b; an operator secret source for value checks; every stream through the error boundary; budget reservations with UTC days and a per-person cap; one WAF rule on every path; a single revocation claim per retry sequence; Phase 10 submit-task gating; A3 deferred to Phase 0b; hosted checks over the direct URL. Opened Q33 and Q34.
 - **2026-12-13** (Claude, same session): recorded Luke's decisions on Q33 (20% per-person daily cost cap) and Q34 (stay on Hobby at release, accepting the terms risk).
 - **2026-12-13** (Claude, same session): folded review round 4 and Luke's raise of the per-person cap to 35%: all-or-none reservations released on a lost claim; process-level error handlers; Apple token store exempt from the 401 re-check; `pnpm check:secrets` moved to Phase 2 (G6d) and a cross-environment `CRON_SECRET` check (P9); Realtime public channels off; job time budget; final readability pass.
+- **2026-12-13** (Claude, same session): recorded `dropapp`'s creation (private, `main` unprotected pending Luke) and Luke's decision that `docs/design/` starts in `dropapp` without drop-v2 provenance; the seed PR precedes approval.
 
 ## Notes
 
@@ -1069,7 +1068,9 @@ It must be run by the PRD's approver (Luke) or a delegate who did not write this
 - The model change to `claude-sonnet-5-5` (Q3) and the private database archive (Q6).
 - App Store listing items the PRD does not name: Support URL (Q26), screenshots, age rating, export compliance.
 
-**Recorded ids:** EAS project id, App Store Connect Apple ID, `dropapp` visibility and the design approval commit are recorded here as Phases 0a, 0b and 8 produce them.
+**Recorded ids:** EAS project id, App Store Connect Apple ID and the design approval commit are recorded here as Phases 0a, 0b and 8 produce them.
+`dropapp` (2026-12-13): created as `lukelin10/dropapp`, private (Luke's choice), default branch `main`, squash merges only, branches deleted on merge. PR captures are therefore attached by browser upload (E3).
+A ruleset protecting `main` could not be created: GitHub answered 403 "Upgrade to GitHub Pro or make this repository public" for a private personal repository, so `main` is unprotected until Luke decides (Phase 0a).
 
 **Accepted risk**
 
@@ -1096,6 +1097,6 @@ It must be run by the PRD's approver (Luke) or a delegate who did not write this
 
 **Constraints**
 
-- drop-v2 is public and `dropapp`'s visibility is Luke's choice; neither holds secrets, emails or journal content in commits, fixtures or PR evidence.
+- drop-v2 is public and `dropapp` is private; neither holds secrets, emails or journal content in commits, fixtures or PR evidence.
 - Not verified while writing: whether GitHub-hosted macOS runners can run Docker (Q16); whether the Supabase CLI can configure extra ID-token issuers (Q24); whether SQL deletion of `auth.users` behaves like the admin API (Q21, proven by D0 and H1); whether Supabase lets the runtime role set `log_error_verbosity` and `log_min_error_statement` (B23, P4; if not, the plan is amended); whether the Supabase session fits one Keychain value (Phase 7 task); whether Supabase can refuse public email sign-up on Preview while still accepting new Apple and Google users there (Q28, G0e; if not, the plan is amended); whether the audit-log setting is exposed to the Management API and the local CLI (G0e, D0); whether the Management API's organization endpoint reports the plan (S0c falls back to dashboard evidence); the exact error Anthropic returns when a workspace spend limit is reached (R18; the stub copies it once observed); whether Vercel's Active CPU excludes time spent waiting on the model stream (Phase 9 estimate); whether WAF rules apply to static `/privacy` requests (P8); the 3-characters-per-token input estimate as an upper bound (R18). No Xcode is installed on the planning machine, so no simulator command here has been run.
 - The plan was written without running the existing test suite (dependencies not installed); nothing here depends on its state.
