@@ -1,6 +1,6 @@
 # Drop core product: PRD
 
-> **Status:** Draft amendment of Approved version ed29ce0 (native iOS app instead of the web rebuild); awaiting approval · **Size:** Full · **Owner:** Luke · **Approver:** Luke · **Last updated:** 2026-12-13
+> **Status:** Approved (version 9ddb261; amends ed29ce0 to a native iPhone app) · **Size:** Full · **Owner:** Luke · **Approver:** Luke · **Last updated:** 2026-12-13
 
 This PRD states what the rebuilt Drop must do.
 It starts from the product as it behaves today (sources: `tasks/prd-core-flow.md`, `tasks/prd-analysis-feature.md`, and the running code) and lists every change from it under "Changes from today".
@@ -289,6 +289,7 @@ All decided.
 ## Review
 
 Amendment round 3 of 3 (2026-12-13, native iOS) · Standard · READY FOR APPROVAL · independent pass (7 lenses, 1 reviewer). 0 BLOCKING, 0 MAJOR; MINOR clarity fixes folded in.
+**Approved (2026-12-13, Luke):** version 9ddb261.
 Round 1 (2 reviewers) found 1 BLOCKING and 12 MAJOR, folded in or decided (Q13 to Q15); round 2 found 4 MAJOR, folded in.
 The BLOCKING finding was the missing consent for sending writing to a third-party AI (Guideline 5.1.2(i)), now FR-5.j.
 The ed29ce0 approval was at NEEDS EDITS with the approver's override (2026-12-12, Luke).
